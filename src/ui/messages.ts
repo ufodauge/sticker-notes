@@ -199,6 +199,11 @@ export const t = {
       risky: "・読み取りにくいかも",
     },
   },
+  // the 3D desk asked for outright (`?room`) on a device that draws it slowly
+  room: {
+    weak: "この端末では重いかも(動きが遅いときは軽くして)",
+    lighter: "軽くする",
+  },
 } as const;
 
 // The debug menu's words, apart from `t` so that a build without the menu leaves them out too.
@@ -215,8 +220,6 @@ export const debugText = {
   samples: "見本(場面と素材)",
   // the three-dimensional desk prototype (?room)
   room: {
-    weak: "この端末では重いかも(動きが遅いときは軽くして)",
-    lighter: "軽くする",
     hour: (h: number) =>
       `時刻 ${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`,
     month: (m: number) => `${m}月`,

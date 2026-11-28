@@ -15,20 +15,25 @@ import { finishLeaving, imageDrop, openCreate, pocketOf } from "../desk-actions.
 import { feedback } from "../feedback.ts";
 import { debugText, t } from "../messages.ts";
 import { Overlays } from "../Overlays.tsx";
+import { daylight } from "../scene/clock.ts";
 import { Toolbar } from "../Toolbar.tsx";
 import { anchors } from "../tutorial/anchors.ts";
 import { contentOf } from "./room-content.ts";
 import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scene.ts";
 import styles from "./Room3D.module.css";
 
-// Debug builds only (`?room`): the three-dimensional desk, to try the idea before deciding on it.
-// The album on it is the real one: its open spread is painted on the 3D pages; tapped, the camera
-// comes down over it and the 2D album is laid over it to work on (peel, stick, turn), until a tap
-// beside it (or a pinch) goes back to the desk. The drawer and the pocket on the desk are the
-// real ones too, and so are the toolbar and all that lies over the desk (the dialogs, the notes,
-// the stamp, the tutorial: Toolbar and Overlays, shared with the 2D desk).
-// A weak device is warned (and drawn lighter): from what the browser says of it, and from how
-// fast it actually draws.
+// The three-dimensional desk: the album's desk (`/`, unless the device cannot draw it well:
+// desk-choice.ts; `?room` asks for it outright). The album on it is the real one: its open spread
+// is painted on the 3D pages; tapped, the camera comes down over it and the 2D album is laid over
+// it to work on (peel, stick, turn), until a tap beside it (or a pinch) goes back to the desk. The
+// drawer and the pocket on the desk are the real ones too, and so are the toolbar and all that
+// lies over the desk (the dialogs, the notes, the stamp, the tutorial: Toolbar and Overlays, shared
+// with the 2D desk).
+// A weak device is drawn lighter: from what the browser says of it, and from how fast it actually
+// draws; drawn too slowly even so, the flat desk takes over (`onTooSlow`). Asked for outright
+// (`steady`), the room stays, and says it may be heavy instead, with a way to draw it lighter.
+// The light follows the device's clock; debug builds also have controls for the hour, the month,
+// the weather and moving things about.
 
 type Nav = Navigator & { readonly deviceMemory?: number };
 
@@ -45,7 +50,32 @@ type Controls = {
   readonly month: number;
   readonly weather: Weather;
   readonly editing: boolean;
+  // the hour set by hand (debug): the clock no longer moves it
+  readonly byHand: boolean;
 };
+
+type Props = {
+  // asked for outright (`?room`): it stays however slowly it draws
+  readonly steady: boolean;
+  // drawn too slowly even lighter: the flat desk instead
+  readonly onTooSlow: () => void;
+};
+
+// debug builds: the controls, and where things are for the tests (the build flag is written out
+// here, not taken from debug-build.ts: this module is its own chunk, loaded by a dynamic import,
+// and only a flag written out here is folded for it, so a production build leaves them out)
+const DEBUG_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1";
+
+const clockHour = () => daylight.get().minutes / 60;
+
+// the hour and the month now, a clear sky
+const startingControls = (): Controls => ({
+  hour: clockHour(),
+  month: new Date().getMonth() + 1,
+  weather: "clear",
+  editing: false,
+  byHand: false,
+});
 
 // seen from where: the whole desk, on the way down to the album, close over it, on the way back
 type Zoom = "desk" | "going" | "close" | "leaving";
@@ -75,15 +105,14 @@ const spanOf = (p: Pinch["points"]): number => {
   return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 };
 
-export function Room3D() {
+export function Room3D({ steady, onTooSlow }: Props) {
   const room = useRef<Room | null>(null);
   const pinch = useRef<Pinch>({ points: new Map(), start: 0 });
-  const [c, set] = useReducer((s: Controls, next: Partial<Controls>) => ({ ...s, ...next }), {
-    hour: 10,
-    month: 5,
-    weather: "clear",
-    editing: false,
-  });
+  const [c, set] = useReducer(
+    (s: Controls, next: Partial<Controls>) => ({ ...s, ...next }),
+    null,
+    startingControls,
+  );
   // drawn lighter (no shadows, fewer pixels); seen to draw slowly. Kept apart from the controls:
   // the scene is rebuilt only when `light` changes (with the controls in one object, the scene
   // was rebuilt every time it was found slow, and found slow again, over and over)
@@ -123,8 +152,13 @@ export function Room3D() {
     const stopStore = stickerStore.subscribe(show);
     const stopTurn = pagePosition.subscribe(show);
     show();
+    // the light follows the clock (unless the hour was set by hand)
+    const stopClock = daylight.subscribe(() => {
+      if (!latest.current.byHand) r.setTime(clockHour(), latest.current.month);
+    });
     // for tests: where the things are on the screen, to tap them
-    Object.assign(window, { __room: { where: r.where, drawerOpen: r.drawerOpen } });
+    if (DEBUG_BUILD)
+      Object.assign(window, { __room: { where: r.where, drawerOpen: r.drawerOpen } });
     // for the tutorial's cues: the album and the pocket, while the desk is seen from afar
     const fromAfar = (thing: "album" | "pocket", size: number) => () => {
       const at = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
@@ -135,12 +169,20 @@ export function Room3D() {
       anchors.set("album", fromAfar("album", 96)),
       anchors.set("pocket", fromAfar("pocket", 64)),
     ];
-    // drawn too slowly over its first seconds: a weak device after all
+    // drawn too slowly over its first seconds: a weak device after all. Drawn lighter then (the
+    // scene is built again, and measured again); too slow even so, the flat desk
     const check = setTimeout(() => {
-      if (r.fps() < 30) setSlow(true);
+      const fps = r.fps();
+      // not while close over the album (the scene built again would be back at the desk)
+      const afar = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      if (fps >= 30 || !afar) return;
+      if (steady) setSlow(true);
+      else if (!light) setLight(true);
+      else if (fps < 20) onTooSlow();
     }, 3000);
     return () => {
       clearTimeout(check);
+      stopClock();
       unanchor.forEach((f) => f());
       stopStore();
       stopTurn();
@@ -206,9 +248,9 @@ export function Room3D() {
   };
 
   const change = (next: Partial<Controls>) => {
-    const s = { ...c, ...next };
+    const s = { ...c, ...next, byHand: c.byHand || next.hour !== undefined };
     latest.current = s;
-    set(next);
+    set(s);
     room.current?.setTime(s.hour, s.month);
     room.current?.setWeather(s.weather);
     room.current?.setEditing(s.editing);
@@ -273,68 +315,70 @@ export function Room3D() {
       {/* the corner away from the toolbar: the warning and the controls (folded away by default,
           so the desk's front, the drawer, can be seen on a small screen) */}
       <div className={styles.corner} hidden={zoom !== "desk"}>
-        {(slow || weakByHints()) && (
+        {steady && (slow || weakByHints()) && (
           <p className={styles.warn} role="status">
-            {debugText.room.weak}
+            {t.room.weak}
             {!light && (
               <button type="button" className={common.button} onClick={() => setLight(true)}>
-                {debugText.room.lighter}
+                {t.room.lighter}
               </button>
             )}
           </p>
         )}
-        <details className={styles.panel}>
-          <summary className={styles.summary}>{debugText.room.controls}</summary>
-          <div className={styles.controls}>
-            <label className={styles.field}>
-              <span>{debugText.room.hour(c.hour)}</span>
-              <input
-                type="range"
-                min={0}
-                max={24}
-                step={0.25}
-                value={c.hour}
-                onChange={(e) => change({ hour: Number(e.currentTarget.value) })}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>{debugText.room.month(c.month)}</span>
-              <input
-                type="range"
-                min={1}
-                max={12}
-                step={1}
-                value={c.month}
-                onChange={(e) => change({ month: Number(e.currentTarget.value) })}
-              />
-            </label>
-            <div className={common.row} role="radiogroup" aria-label={debugText.room.weather}>
-              {WEATHERS.map((w) => (
-                <button
-                  key={w}
-                  type="button"
-                  role="radio"
-                  aria-checked={c.weather === w}
-                  className={common.button}
-                  data-on={c.weather === w || undefined}
-                  onClick={() => change({ weather: w })}
-                >
-                  {debugText.room.weathers[w]}
-                </button>
-              ))}
+        {DEBUG_BUILD && (
+          <details className={styles.panel}>
+            <summary className={styles.summary}>{debugText.room.controls}</summary>
+            <div className={styles.controls}>
+              <label className={styles.field}>
+                <span>{debugText.room.hour(c.hour)}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={0.25}
+                  value={c.hour}
+                  onChange={(e) => change({ hour: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>{debugText.room.month(c.month)}</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={c.month}
+                  onChange={(e) => change({ month: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <div className={common.row} role="radiogroup" aria-label={debugText.room.weather}>
+                {WEATHERS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.weather === w}
+                    className={common.button}
+                    data-on={c.weather === w || undefined}
+                    onClick={() => change({ weather: w })}
+                  >
+                    {debugText.room.weathers[w]}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={common.button}
+                aria-pressed={c.editing}
+                data-on={c.editing || undefined}
+                onClick={() => change({ editing: !c.editing })}
+              >
+                {debugText.room.edit}
+              </button>
+              <p className={common.muted}>{debugText.room.hint}</p>
             </div>
-            <button
-              type="button"
-              className={common.button}
-              aria-pressed={c.editing}
-              data-on={c.editing || undefined}
-              onClick={() => change({ editing: !c.editing })}
-            >
-              {debugText.room.edit}
-            </button>
-            <p className={common.muted}>{debugText.room.hint}</p>
-          </div>
-        </details>
+          </details>
+        )}
       </div>
       <Overlays ready={ready} app={app} dispatch={dispatch} actions={zoom === "close"} />
     </div>

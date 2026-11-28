@@ -14,7 +14,11 @@ export default defineConfig({
       origins: [
         {
           origin: `http://localhost:${PORT}`,
-          localStorage: [{ name: "sticker-notes:skip-tutorial", value: "1" }],
+          // the flat desk: the 3D one (`/` otherwise) has its own tests, at `?room`
+          localStorage: [
+            { name: "sticker-notes:skip-tutorial", value: "1" },
+            { name: "sticker-notes:flat-desk", value: "1" },
+          ],
         },
       ],
     },

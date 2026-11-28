@@ -1,8 +1,19 @@
 import { expect, test, type Page } from "@playwright/test";
 import { edgeOf, fragmentOf, pocketButton, turnPage } from "./helpers.ts";
 
-// The first time through, as a new visitor meets it (the other tests skip it).
-test.use({ storageState: { cookies: [], origins: [] } });
+// The first time through, as a new visitor meets it (the other tests skip it), on the flat desk
+// (e2e/room.spec.ts has it on the 3D one).
+test.use({
+  storageState: {
+    cookies: [],
+    origins: [
+      {
+        origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+        localStorage: [{ name: "sticker-notes:flat-desk", value: "1" }],
+      },
+    ],
+  },
+});
 
 const caption = (page: Page) => page.locator("[data-tutorial]");
 

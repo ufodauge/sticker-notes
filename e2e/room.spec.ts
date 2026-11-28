@@ -11,7 +11,7 @@ import {
   turnPage,
 } from "./helpers.ts";
 
-// The three-dimensional desk (debug builds, `?room`): its album, drawer and pocket are the real
+// The three-dimensional desk (`/`; the tests ask for it with `?room`): its album, drawer and pocket are the real
 // ones. Things in the scene are tapped where the scene says they are on the screen.
 
 const SLIME = "X @sticker_fan2026";
@@ -218,5 +218,48 @@ test.describe("the first visit on the desk", () => {
     await page.getByRole("button", { name: "シール を手に取る", exact: true }).click();
     await page.getByRole("button", { name: "はがしてページに貼る" }).click();
     await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
+  });
+});
+
+test.describe("which desk", () => {
+  // as a visitor comes (the other tests ask for the flat desk); the tutorial left out
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+          localStorage: [{ name: "sticker-notes:skip-tutorial", value: "1" }],
+        },
+      ],
+    },
+  });
+
+  test("the album lies on the 3D desk", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("canvas[data-engine]")).toBeVisible();
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(1);
+    await expect(createButton(page)).toBeVisible();
+  });
+
+  test("a browser that cannot draw in 3D has the flat desk", async ({ page }) => {
+    await page.addInitScript(() => {
+      const plain = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        value: function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+          return kind.startsWith("webgl") ? null : Reflect.apply(plain, this, [kind, ...rest]);
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.locator("[data-desk-view]")).toHaveCount(1);
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(0);
+    await expect(createButton(page)).toBeVisible();
+  });
+
+  test("`?flat` asks for the flat desk", async ({ page }) => {
+    await page.goto("/?flat");
+    await expect(page.locator("[data-desk-view]")).toHaveCount(1);
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(0);
   });
 });

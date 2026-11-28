@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { keepAppUpdated } from "./data/app-update.ts";
 import { listenForStickerLinks } from "./data/inbox.ts";
 import "./index.css";
-import { App } from "./ui/App.tsx";
+import { Desk } from "./ui/Desk.tsx";
+import { chooseDesk } from "./ui/desk-choice.ts";
 import { listenForPrint } from "./ui/print-mode.ts";
 import { listenForShine } from "./ui/shine.ts";
 import { startDebug } from "./ui/debug.ts";
@@ -24,6 +25,8 @@ listenForShine(links.signal);
 followClock(links.signal);
 startTutorial(arrivedByLink);
 react(links.signal);
+// the 3D desk, or the flat one where the room cannot be drawn well (`?room`, `?flat` choose)
+chooseDesk(location.search);
 if (DEBUG_BUILD) void startDebug();
 import.meta.hot?.dispose(() => links.abort());
 
@@ -36,27 +39,17 @@ const Samples =
     ? lazy(() => import("./ui/samples/Samples.tsx").then((m) => ({ default: m.Samples })))
     : null;
 const samples = Samples !== null && new URLSearchParams(location.search).has("samples");
-// debug builds only: `?room` tries the three-dimensional desk (a prototype)
-const Room3D =
-  import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1"
-    ? lazy(() => import("./ui/room/Room3D.tsx").then((m) => ({ default: m.Room3D })))
-    : null;
-const room = Room3D !== null && new URLSearchParams(location.search).has("room");
 
 const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      {Room3D && room ? (
-        <Suspense fallback={null}>
-          <Room3D />
-        </Suspense>
-      ) : Samples && samples ? (
+      {Samples && samples ? (
         <Suspense fallback={null}>
           <Samples />
         </Suspense>
       ) : (
-        <App />
+        <Desk />
       )}
     </StrictMode>,
   );
