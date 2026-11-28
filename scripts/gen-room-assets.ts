@@ -1,79 +1,75 @@
-import { writeFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import * as THREE from "three";
-import { GLTFExporter } from "three/addons/exporters/GLTFExporter.js";
+import { toGlb, triangles, withPicture } from "./room-assets/kit.ts";
+import { bookStand, desk, lamp, laptop, plant, windowFrame } from "./room-assets/models.ts";
+import { deskWood, floorWood, wall } from "./room-assets/textures.ts";
 
-// A sample model for the 3D desk (`?room`), made from code the way a designer's file would be:
-// public/room/plant.glb, following docs/room-assets.md (metres, y up, origin at the bottom of the
-// pot). Run with `vp run gen:room`; the file is listed in public/room/manifest.json.
+// The 3D desk's (`?room`) models and pictures, made from code the way a designer's files would
+// be (docs/room-assets.md: metres, y up, the origins and named nodes there), written into
+// public/room/ and listed in its manifest. The same files come out every time.
+//
+//   vp run gen:room                  all of them
+//   vp run gen:room lamp wall        only these (the others, a designer's files, are left alone)
 
-// GLTFExporter reads its buffers with the browser's FileReader; Node has Blob but no FileReader
-class NodeFileReader {
-  result: ArrayBuffer | string | null = null;
-  onloadend: (() => void) | null = null;
-  readAsArrayBuffer(blob: Blob) {
-    void blob.arrayBuffer().then((b) => {
-      this.result = b;
-      this.onloadend?.();
-    });
-  }
-  readAsDataURL(blob: Blob) {
-    void blob.arrayBuffer().then((b) => {
-      this.result = `data:${blob.type};base64,${Buffer.from(b).toString("base64")}`;
-      this.onloadend?.();
-    });
-  }
+const dir = new URL("../public/room/", import.meta.url);
+mkdirSync(new URL("textures/", dir), { recursive: true });
+
+const models = { desk, laptop, lamp, plant, "book-stand": bookStand, "window-frame": windowFrame };
+const pictures = { "desk-wood": deskWood, "floor-wood": floorWood, wall };
+type Name = keyof typeof models | keyof typeof pictures;
+const names = [...Object.keys(models), ...Object.keys(pictures)] as Name[];
+
+const asked = process.argv.slice(2).filter((a) => a !== "--");
+const unknown = asked.filter((a) => !(names as string[]).includes(a));
+if (unknown.length > 0)
+  throw new Error(`not made here: ${unknown.join(", ")} (${names.join(", ")})`);
+const making = asked.length > 0 ? names.filter((n) => asked.includes(n)) : names;
+
+const write = (file: string, bytes: Uint8Array, note = "") => {
+  writeFileSync(new URL(file, dir), bytes);
+  console.log(`${file.padEnd(26)} ${(bytes.byteLength / 1024).toFixed(1).padStart(7)} KB${note}`);
+};
+
+const made: Partial<Record<Name, string>> = {};
+// the desk's model carries its own wood: the desk-wood picture, made even when not written
+const wood = await deskWood();
+for (const [name, draw] of Object.entries(pictures)) {
+  if (!making.includes(name as Name)) continue;
+  const file = `textures/${name}.png`;
+  write(file, name === "desk-wood" ? wood : await draw());
+  made[name as Name] = file;
 }
-Object.assign(globalThis, { FileReader: NodeFileReader });
-
-function plant(): THREE.Group {
-  const g = new THREE.Group();
-  g.name = "plant";
-  const clay = new THREE.MeshStandardMaterial({ name: "clay", color: "#b5643c", roughness: 0.9 });
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.4, 24), clay);
-  pot.name = "pot";
-  pot.position.y = 0.2;
-  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.245, 0.235, 0.05, 24), clay);
-  rim.name = "rim";
-  rim.position.y = 0.4;
-  const soil = new THREE.Mesh(
-    new THREE.CircleGeometry(0.215, 24),
-    new THREE.MeshStandardMaterial({ name: "soil", color: "#4a3326", roughness: 1 }),
+// materials that take the wood in the file
+const pictured: Partial<Record<keyof typeof models, readonly string[]>> = {
+  desk: ["desk-top", "desk-frame"],
+};
+for (const [name, draw] of Object.entries(models)) {
+  if (!making.includes(name as Name)) continue;
+  const object = draw();
+  const box = new THREE.Box3().setFromObject(object);
+  const size = box.getSize(new THREE.Vector3());
+  const glb = await toGlb(object);
+  const materials = pictured[name as keyof typeof models];
+  const file = `${name}.glb`;
+  write(
+    file,
+    materials ? withPicture(glb, wood, materials) : glb,
+    `  ${String(triangles(object)).padStart(6)} triangles  ` +
+      `${size.x.toFixed(3)} × ${size.y.toFixed(3)} × ${size.z.toFixed(3)} m  ` +
+      `y ${box.min.y.toFixed(3)}..${box.max.y.toFixed(3)}`,
   );
-  soil.name = "soil";
-  soil.rotation.x = -Math.PI / 2;
-  soil.position.y = 0.41;
-  g.add(pot, rim, soil);
-  // long leaves on short stems, leaning out and up in two rings
-  const leafGeo = new THREE.SphereGeometry(1, 10, 6);
-  const leafMat = new THREE.MeshStandardMaterial({
-    name: "leaf",
-    color: "#3e7d3a",
-    roughness: 0.7,
-  });
-  Array.from({ length: 18 }, (_, i) => i).forEach((i) => {
-    const ring = i % 2;
-    const a = (i / 18) * Math.PI * 2 + ring * 0.4;
-    const lean = ring ? 0.5 : 0.9;
-    const length = ring ? 0.3 : 0.24;
-    const pivot = new THREE.Group();
-    pivot.name = `leaf-${i}`;
-    pivot.position.set(Math.cos(a) * 0.05, 0.42, Math.sin(a) * 0.05);
-    pivot.rotation.set(0, -a, 0);
-    const tilt = new THREE.Group();
-    tilt.rotation.z = -lean;
-    const leaf = new THREE.Mesh(leafGeo, leafMat);
-    leaf.scale.set(0.045, length, 0.012);
-    leaf.position.y = length;
-    tilt.add(leaf);
-    pivot.add(tilt);
-    g.add(pivot);
-  });
-  return g;
+  made[name as Name] = file;
 }
 
-const out = new URL("../public/room/plant.glb", import.meta.url);
-const glb = await new GLTFExporter().parseAsync(plant(), { binary: true });
-if (!(glb instanceof ArrayBuffer)) throw new Error("expected a binary glTF");
-writeFileSync(out, new Uint8Array(glb));
-console.log(`wrote ${fileURLToPath(out)} (${glb.byteLength} bytes)`);
+// the manifest keeps what else is listed, and lists what was made here
+const manifestFile = new URL("manifest.json", dir);
+const before = existsSync(manifestFile)
+  ? (JSON.parse(readFileSync(manifestFile, "utf8")) as { files?: Record<string, string> }).files
+  : undefined;
+const files = Object.fromEntries(
+  Object.entries({ ...before, ...made }).toSorted(
+    ([a], [b]) => names.indexOf(a as Name) - names.indexOf(b as Name),
+  ),
+);
+writeFileSync(manifestFile, `${JSON.stringify({ files }, null, 2)}\n`);
+console.log("manifest.json");
