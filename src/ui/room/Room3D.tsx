@@ -6,6 +6,7 @@ import {
   type WheelEvent,
 } from "react";
 import { stickerStore } from "../../data/sticker-store.ts";
+import { testFlag } from "../../data/test-flags.ts";
 import { Album } from "../album/Album.tsx";
 import { pagePosition } from "../album/page-position.ts";
 import { Pocket } from "../album/Pocket.tsx";
@@ -44,6 +45,10 @@ const weakByHints = (): boolean => {
 };
 
 const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];
+
+// drawn lighter from the start: a weak device, or the tests (the scenes they draw in parallel,
+// without a GPU, would take the time other tests measure)
+const startsLight = (): boolean => weakByHints() || (DEBUG_BUILD && testFlag("light-room"));
 
 type Controls = {
   readonly hour: number;
@@ -117,7 +122,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
   // the scene is rebuilt only when `light` changes (with the controls in one object, the scene
   // was rebuilt every time it was found slow, and found slow again, over and over)
   const flag = (_: boolean, next: boolean) => next;
-  const [light, setLight] = useReducer(flag, false, weakByHints);
+  const [light, setLight] = useReducer(flag, false, startsLight);
   const [slow, setSlow] = useReducer(flag, false);
   // what the controls were last set to, for a scene rebuilt (lighter) to start from
   const latest = useRef(c);

@@ -154,7 +154,17 @@ test("a sticker received by link on the desk: the note, the beat, and it is in t
 
 test.describe("the first visit on the desk", () => {
   // as a new visitor meets it (the other tests skip it)
-  test.use({ storageState: { cookies: [], origins: [] } });
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+          localStorage: [{ name: "sticker-notes:light-room", value: "1" }],
+        },
+      ],
+    },
+  });
 
   const caption = (page: Page) => page.locator("[data-tutorial]");
   const cue = (page: Page) => page.locator('[data-tutorial] [data-mark="ring"]');
@@ -229,7 +239,10 @@ test.describe("which desk", () => {
       origins: [
         {
           origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
-          localStorage: [{ name: "sticker-notes:skip-tutorial", value: "1" }],
+          localStorage: [
+            { name: "sticker-notes:skip-tutorial", value: "1" },
+            { name: "sticker-notes:light-room", value: "1" },
+          ],
         },
       ],
     },

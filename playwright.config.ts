@@ -18,6 +18,7 @@ export default defineConfig({
           localStorage: [
             { name: "sticker-notes:skip-tutorial", value: "1" },
             { name: "sticker-notes:flat-desk", value: "1" },
+            { name: "sticker-notes:light-room", value: "1" },
           ],
         },
       ],
