@@ -1,5 +1,11 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { roomLightAt, type Weather } from "../../core/daylight.ts";
 import { roomAssets } from "./room-assets.ts";
 import {
   ALBUM_PAGE,
@@ -18,7 +24,7 @@ import {
 // is one (room-assets.ts, docs/room-assets.md). Not part of the app: a way to feel the idea
 // before deciding on it.
 
-export type Weather = "clear" | "cloudy" | "rain" | "snow";
+export type { Weather };
 
 export type RoomOptions = {
   // lighter drawing for a weak device: no shadows, fewer pixels
@@ -28,6 +34,9 @@ export type RoomOptions = {
   // a tap into the open drawer
   readonly onDrawer?: () => void;
   readonly onPocket?: () => void;
+  // the room shown whole: the files the manifest lists have loaded (or failed, or were waited
+  // for long enough). Until then only the album is seen, on a plain desk
+  readonly onReady?: () => void;
 };
 
 // a box on the screen, in the page's pixels
@@ -54,8 +63,16 @@ export type Room = {
   // where a thing is on the screen (page pixels), if it is there
   readonly where: (thing: RoomThing) => { readonly x: number; readonly y: number } | null;
   readonly drawerOpen: () => boolean;
+  // where the camera is and what it looks at (for tests)
+  readonly camera: () => {
+    readonly position: readonly [number, number, number];
+    readonly target: readonly [number, number, number];
+  };
   // frames per second over the last second (to tell a weak device)
   readonly fps: () => number;
+  // milliseconds a frame takes to draw with the effects so far turned on one by one (debug: the
+  // cost of each)
+  readonly bench: () => Readonly<Record<string, number>>;
   readonly dispose: () => void;
 };
 
@@ -231,27 +248,43 @@ function makePlant(): THREE.Group {
   return g;
 }
 
-// sun: how high and from where, by the hour (0..24) and month (1..12), for a window facing south
-function sunOf(hour: number, month: number): { up: number; across: number; day: boolean } {
-  // longer days in summer: from about 5:30 to 18:30 in June, 7:00 to 16:30 in December
-  // 1 in June, 0 in December
-  const summer = 0.5 + 0.5 * Math.cos(((month - 6) / 6) * Math.PI);
-  const rise = 7 - summer * 1.5;
-  const set = 16.5 + summer * 2;
-  const t = (hour - rise) / (set - rise);
-  const day = t > 0 && t < 1;
-  const peak = 0.45 + summer * 0.5; // radians: the noon sun higher in summer
-  const up = day ? Math.sin(t * Math.PI) * peak : 0;
-  const across = (t - 0.5) * 2; // -1 morning (east) .. 1 evening (west)
-  return { up, across, day };
-}
+// a soft dark patch, for where a thing meets the surface it stands on (light from the room
+// reaches less under and right beside it): a blurred rectangle, drawn once
+const contactTexture = (): THREE.CanvasTexture => {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext("2d");
+  if (g) {
+    // an alpha map (white: dark): the rectangle is drawn off the canvas, only its blurred
+    // shadow falls on it
+    g.fillStyle = "#000000";
+    g.fillRect(0, 0, 128, 128);
+    g.shadowColor = "#ffffff";
+    g.shadowBlur = 20;
+    g.shadowOffsetX = 256;
+    g.fillStyle = "#ffffff";
+    g.fillRect(28 - 256, 28, 72, 72);
+  }
+  return new THREE.CanvasTexture(c);
+};
+
+// the layer of what is seen while the room loads (the album, on a plain desk)
+const LOADING = 2;
+// the files are waited for this long at most before the room is shown anyway
+const WAIT_MS = 5000;
+// the camera never comes lower than this over the desk
+const MIN_HEIGHT = 0.6;
 
 export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const renderer = new THREE.WebGLRenderer({ antialias: !options.light });
   renderer.setPixelRatio(Math.min(devicePixelRatio || 1, options.light ? 1 : 2));
   renderer.setSize(host.clientWidth, host.clientHeight);
   renderer.shadowMap.enabled = !options.light;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // shadows are drawn again only when something moved (see tick), not every frame
+  renderer.shadowMap.autoUpdate = false;
+  // filtered shadows, their edge softness set per light (shadow.radius)
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   host.append(renderer.domElement);
   // models and textures from files, where a designer has made them
@@ -280,32 +313,34 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const camera = new THREE.PerspectiveCamera(42, host.clientWidth / host.clientHeight, 0.1, 50);
   const home = new THREE.Vector3(0, DESK.top + 3.1, deskFrontZ + 1.1);
   camera.position.copy(home);
+  // the controls only come closer (wheel, pinch: toward the pointer, the point looked at staying
+  // on the desk's surface); moving across is a drag of the desk itself (below)
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.target.set(0, DESK.top, deskCentreZ - 0.2);
   controls.enableRotate = false;
-  controls.enablePan = true;
-  controls.screenSpacePanning = true;
+  controls.enablePan = false;
+  controls.screenSpacePanning = false;
   controls.zoomToCursor = true;
   controls.minDistance = 0.9;
-  controls.mouseButtons = {
-    LEFT: THREE.MOUSE.PAN,
-    MIDDLE: THREE.MOUSE.DOLLY,
-    RIGHT: THREE.MOUSE.PAN,
-  };
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.enableDamping = true;
-  // never wandering off the desk
-  controls.addEventListener("change", () => {
+  // never wandering off the desk: the point looked at lies on the desk's top, within its edges,
+  // and the camera stays above it
+  const keepOnDesk = () => {
     const t = controls.target;
     const cx = THREE.MathUtils.clamp(t.x, -DESK.w / 2, DESK.w / 2);
     const cz = THREE.MathUtils.clamp(t.z, deskBackZ, deskFrontZ);
-    if (cx !== t.x || cz !== t.z) {
-      camera.position.x += cx - t.x;
-      camera.position.z += cz - t.z;
-      t.x = cx;
-      t.z = cz;
+    camera.position.x += cx - t.x;
+    camera.position.y += DESK.top - t.y;
+    camera.position.z += cz - t.z;
+    t.set(cx, DESK.top, cz);
+    const back = camera.position.clone().sub(t);
+    if (back.y < MIN_HEIGHT) {
+      const away = back.y > 0.01 ? back : home.clone().sub(t);
+      camera.position.copy(t).add(away.multiplyScalar(MIN_HEIGHT / away.y));
     }
-  });
+  };
+  controls.addEventListener("change", keepOnDesk);
   controls.update();
 
   // the floor, in the room only: through the window there is only the sky
@@ -333,7 +368,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       wallMat,
     );
     m.position.set((x0 + x1) / 2, WALL_H / 2, (roomWallZ + wallZ) / 2);
+    // the sun comes in through the window only
     m.receiveShadow = true;
+    m.castShadow = true;
     scene.add(m);
   });
   // the recess's side walls, closing in toward the window
@@ -374,6 +411,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     wallMat,
   );
   above.position.set(0, (WALL_H + win.y + win.h / 2) / 2, wallZ);
+  above.castShadow = true;
+  above.receiveShadow = true;
   scene.add(above);
   const frameMat = new THREE.MeshStandardMaterial({ color: "#f5f2ec", roughness: 0.6 });
   // the frame's origin is the window's centre (the bars are drawn where they are in the room)
@@ -468,6 +507,30 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const deskModel = assets.model("desk", deskParts).object;
   deskModel.position.set(0, DESK.top, deskCentreZ);
   scene.add(deskModel);
+  // soft dark patches where things meet what they stand on (cheap, so on every device)
+  const contactMap = contactTexture();
+  const contact = (w: number, d: number, strength: number): THREE.Mesh => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(w * 1.6, d * 1.6),
+      new THREE.MeshBasicMaterial({
+        color: "#000000",
+        alphaMap: contactMap,
+        transparent: true,
+        opacity: strength,
+        depthWrite: false,
+        toneMapped: false,
+      }),
+    );
+    m.rotation.x = -Math.PI / 2;
+    m.position.y = 0.002;
+    m.renderOrder = -1;
+    // not a thing to tap
+    m.raycast = () => undefined;
+    return m;
+  };
+  const underDesk = contact(DESK.w + 0.1, DESK.d + 0.1, 0.55);
+  underDesk.position.set(0, 0.002, deskCentreZ);
+  scene.add(underDesk);
   const deskOrigin = new THREE.Vector3(-DESK.w / 2, DESK.top, deskBackZ + 0.05);
   const cellCentre = (col: number, row: number, size: Footprint) =>
     new THREE.Vector3(
@@ -556,6 +619,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const addItem = (it: Item) => {
     items.push(it);
     it.object.userData = { item: it.id };
+    it.object.add(contact(it.size.cols * CELL * 0.85, it.size.rows * CELL * 0.85, 0.45));
     place(it);
     scene.add(it.object);
   };
@@ -570,6 +634,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     a.spine.visible = false;
     addItem({ id: `album-${a.seed}`, object: group, size: albumSize, cell, kind: "album" });
     if (a.seed === REAL) paintReal();
+    renderer.shadowMap.needsUpdate = true;
   };
   // the first album is the real one (the data holds one album so far): its pages are the album's
   const REAL = 0;
@@ -590,12 +655,14 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     }
     scene.remove(it.object);
     items.splice(i, 1);
+    renderer.shadowMap.needsUpdate = true;
   };
   // the stand at the back left, the laptop at the back right (the plant is on the window seat)
   const plantDrawn = makePlant();
   plantDrawn.scale.setScalar(1.5);
   const plant = assets.model("plant", plantDrawn).object;
   plant.position.set(-seatBack / 2 + 0.3, seatTop, wallZ + 0.3);
+  plant.add(contact(0.4, 0.4, 0.5));
   scene.add(plant);
   addItem({
     id: "stand",
@@ -615,29 +682,83 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   });
   const first = albums[0];
   if (first) takeOut(first);
+  // while the room loads, only the album is seen, lying on a plain desk of the desk's colour
+  // (lit as the room will be); the rest fades in round it once the files are in
+  const cover = new THREE.Mesh(
+    new THREE.PlaneGeometry(40, 40),
+    new THREE.MeshStandardMaterial({ color: "#a2704a", roughness: 0.75 }),
+  );
+  cover.rotation.x = -Math.PI / 2;
+  cover.position.set(0, DESK.top - 0.001, deskCentreZ);
+  cover.receiveShadow = true;
+  cover.layers.set(LOADING);
+  scene.add(cover);
+  realAlbum()?.traverse((o) => o.layers.enable(LOADING));
+  camera.layers.set(LOADING);
+  const loading = { done: false, asked: false };
   const lid = { open: true, angle: -1.85 };
   laptop.lid.rotation.x = lid.angle;
 
-  // light: the sky, the sun through the window, a lamp at night
+  // light: the sky (and what the sunlit room throws back up), the sun through the window, a
+  // lamp at night; all set by the hour in applyLight
   const hemi = new THREE.HemisphereLight("#dfe8f5", "#6b4a33", 0.6);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight("#fff2d6", 2.5);
   sun.castShadow = true;
   sun.shadow.mapSize.set(options.light ? 512 : 2048, options.light ? 512 : 2048);
-  sun.shadow.camera.left = -4;
-  sun.shadow.camera.right = 4;
-  sun.shadow.camera.top = 4;
-  sun.shadow.camera.bottom = -4;
-  sun.shadow.bias = -0.0005;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun);
   scene.add(sun.target);
-  sun.target.position.set(0, DESK.top, 0);
-  // the desk lamp: a thing on the desk like the others (its light goes where it is put)
+  sun.target.position.set(0, DESK.top, deskCentreZ);
+  // what the sun's shadows are drawn over: the window seat, the desk and the floor in sight (the
+  // shadow map's pixels spread over this and no more)
+  const shadowed = new THREE.Box3(
+    new THREE.Vector3(-2.4, 0, wallZ - 0.2),
+    new THREE.Vector3(2.4, win.y + win.h / 2 + 0.15, roomWallZ + 6),
+  );
+  const fitShadow = () => {
+    const look = new THREE.Matrix4().lookAt(sun.position, sun.target.position, sun.up);
+    const [ax, ay, az] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    look.extractBasis(ax, ay, az);
+    const corners = Array.from({ length: 8 }, (_, i) =>
+      new THREE.Vector3(
+        i & 1 ? shadowed.max.x : shadowed.min.x,
+        i & 2 ? shadowed.max.y : shadowed.min.y,
+        i & 4 ? shadowed.max.z : shadowed.min.z,
+      ).sub(sun.position),
+    );
+    const xs = corners.map((c) => c.dot(ax));
+    const ys = corners.map((c) => c.dot(ay));
+    const ds = corners.map((c) => -c.dot(az));
+    const cam = sun.shadow.camera;
+    cam.left = Math.min(...xs) - 0.05;
+    cam.right = Math.max(...xs) + 0.05;
+    cam.bottom = Math.min(...ys) - 0.05;
+    cam.top = Math.max(...ys) + 0.05;
+    cam.near = Math.max(0.05, Math.min(...ds) - 0.5);
+    cam.far = Math.max(...ds) + 0.5;
+    cam.updateProjectionMatrix();
+  };
+  // the desk lamp: a thing on the desk like the others (its light goes where it is put); a
+  // bulb's falloff, its shadows drawn only while it is on
   const lampGroup = new THREE.Group();
-  const lamp = new THREE.PointLight("#ffc98a", 0, 4, 1.6);
+  const lamp = new THREE.PointLight("#ffc98a", 0, 5, 2);
   lamp.position.set(0, 0.62, 0);
   lamp.castShadow = !options.light;
+  lamp.shadow.mapSize.set(512, 512);
+  lamp.shadow.bias = -0.002;
+  lamp.shadow.radius = 3;
+  // what is right at the bulb (a stem under it) casts no shadow
+  lamp.shadow.camera.near = 0.1;
   lampGroup.add(lamp);
+  // seen while the room loads too
+  [hemi, sun, lamp].forEach((l) => l.layers.enable(LOADING));
+  // soft reflections (the laptop's metal, the paper's sheen): a plain room's light, prefiltered
+  // once; not on a weak device
+  const pmrem = options.light ? null : new THREE.PMREMGenerator(renderer);
+  const envMap = pmrem?.fromScene(new RoomEnvironment(), 0.04).texture ?? null;
+  scene.environment = envMap;
   const lampMat = new THREE.MeshStandardMaterial({
     color: "#2f3a33",
     roughness: 0.5,
@@ -655,8 +776,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   });
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.12, 20, 1, true), shadeMat);
   shade.position.y = 0.66;
+  // only the shade casts: the stem and the base lie right under the bulb, where their shadows
+  // would be a blot round the lamp (the soft patch under it does instead)
   [lampBase, stem, shade].forEach((m) => {
-    m.castShadow = true;
+    m.castShadow = m === shade;
     lampGroup.add(m);
   });
   addItem({
@@ -715,35 +838,50 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     editing: false,
     frame: 0,
     frames: [] as number[],
+    drawn: 0,
+    shadowed: 0,
   };
 
+  // the light at the hour, month and weather (core/daylight.ts: every quantity drifts, so dawn
+  // and dusk pass through their colours rather than switching)
+  const bounceDark = new THREE.Color("#3a2a20");
+  const bounceLit = new THREE.Color("#b98458");
+  const lampOn = { now: 0 };
   const applyLight = () => {
-    const s = sunOf(state.hour, state.month);
-    const cloud = state.weather === "clear" ? 1 : state.weather === "cloudy" ? 0.25 : 0.1;
-    const low = 1 - Math.min(1, s.up / 0.5);
-    // from outside the window, behind the room: across the sky from east to west
-    const dist = 6;
-    sun.position.set(
-      win.x - s.across * 4,
-      DESK.top + Math.max(0.15, Math.sin(s.up) * dist),
-      wallZ - Math.cos(s.up) * dist,
-    );
-    sun.intensity = s.day ? 3 * cloud * Math.min(1, s.up * 4) : 0;
-    sun.color.setHSL(0.09 - low * 0.05, 0.6 + low * 0.3, 0.8 - low * 0.15);
-    const daylight = s.day ? 0.25 + Math.min(1, s.up * 3) * 0.6 : 0.05;
-    hemi.intensity = daylight * (state.weather === "clear" ? 1 : 0.75);
-    lamp.intensity = s.day && s.up > 0.2 ? 0 : 2.2;
-    shadeMat.emissiveIntensity = lamp.intensity > 0 ? 0.9 : 0;
-    // the sky in the window
-    const night = new THREE.Color("#0e1630");
-    const dusk = new THREE.Color("#f0a070");
-    const day = new THREE.Color(state.weather === "clear" ? "#9cc9f0" : "#a9b2bc");
-    const skyColour = s.day
-      ? day.clone().lerp(dusk, low * (state.weather === "clear" ? 0.7 : 0.3))
-      : night;
-    skyMat.color.copy(skyColour);
-    // seen through the window, the outside is all sky
-    scene.background = skyColour.clone();
+    const l = roomLightAt(state.hour * 60, state.month, state.weather);
+    const rgb = (c: THREE.Color, [r, g, b]: readonly [number, number, number]) =>
+      c.setRGB(r, g, b, THREE.SRGBColorSpace);
+    // from outside the window: always from the window's side (behind the room's wall the sun is
+    // in the wall's shadow anyway), never from under the horizon
+    const [tx, ty, tz] = l.toward;
+    const dir = new THREE.Vector3(tx, Math.max(0.06, ty), Math.min(-0.3, -tz)).normalize();
+    sun.position.copy(sun.target.position).addScaledVector(dir, 7);
+    sun.intensity = 3.2 * l.sun;
+    rgb(sun.color, l.sunColour);
+    sun.shadow.intensity = l.shadow;
+    // a low sun and cloud blur the shadows' edges
+    sun.shadow.radius = 1.5 + 5 * l.softness;
+    // no shadow drawn for a sun that is not there
+    sun.shadow.autoUpdate = l.sun > 0.002;
+    sun.shadow.needsUpdate = true;
+    renderer.shadowMap.needsUpdate = true;
+    fitShadow();
+    // the sky's light (some of it is the environment's, where there is one); the sunlit desk and
+    // floor throw a warm light back up
+    hemi.intensity = l.ambient * (envMap ? 0.7 : 0.85);
+    rgb(hemi.color, l.ambientColour);
+    hemi.groundColor.copy(bounceDark).lerp(bounceLit, Math.min(1, l.sun * 0.8 + l.warm * 0.2));
+    scene.environmentIntensity = 0.15 * l.ambient;
+    lamp.intensity = 1.7 * l.lamp;
+    lampOn.now = l.lamp;
+    lamp.shadow.autoUpdate = l.lamp > 0.02;
+    lamp.shadow.needsUpdate = true;
+    shadeMat.emissiveIntensity = 2.2 * l.lamp;
+    // the eye opens up in the dark
+    renderer.toneMappingExposure = 1 + 0.4 * l.dim;
+    // the sky in the window; seen through it, the outside is all sky
+    rgb(skyMat.color, l.sky);
+    scene.background = skyMat.color.clone();
     fall.visible = state.weather === "snow";
     streaks.visible = state.weather === "rain";
     fallMat.size = state.weather === "snow" ? 0.05 : 0.02;
@@ -756,7 +894,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const deskPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESK.top);
-  const pick = (e: MouseEvent) => {
+  const pick = (e: { readonly clientX: number; readonly clientY: number }) => {
     const r = renderer.domElement.getBoundingClientRect();
     pointer.set(
       ((e.clientX - r.left) / r.width) * 2 - 1,
@@ -791,8 +929,21 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     saved: { pos: new THREE.Vector3(), target: new THREE.Vector3() },
   };
 
+  // moving across: the point of the desk under the finger (or the mouse) stays under it, so
+  // the view only slides along the desk; with two fingers down it is the controls' pinch
+  const pointers = new Map<number, { x: number; y: number }>();
+  const pan: { anchor: THREE.Vector3 | null } = { anchor: null };
+  const deskAt = (x: number, y: number): THREE.Vector3 | null => {
+    pick({ clientX: x, clientY: y });
+    return ray.ray.intersectPlane(deskPlane, new THREE.Vector3());
+  };
+  const anchorPan = () => {
+    const [only] = pointers.size === 1 ? [...pointers.values()] : [];
+    pan.anchor = only && !drag.id && !zoom.close && loading.done ? deskAt(only.x, only.y) : null;
+  };
   const onDown = (e: PointerEvent) => {
-    if (zoom.close) return;
+    if (zoom.close || !loading.done) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     pick(e);
     drag.from = { x: e.clientX, y: e.clientY };
     drag.moved = false;
@@ -802,8 +953,19 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     drag.id =
       state.editing && hit && typeof hit.userData.item === "string" ? hit.userData.item : null;
     controls.enabled = drag.id === null;
+    anchorPan();
   };
   const onMove = (e: PointerEvent) => {
+    if (pointers.has(e.pointerId)) pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pan.anchor && pointers.size === 1 && !zoom.close) {
+      const at = deskAt(e.clientX, e.clientY);
+      if (at) {
+        const by = pan.anchor.clone().sub(at).setY(0);
+        camera.position.add(by);
+        controls.target.add(by);
+        keepOnDesk();
+      }
+    }
     if (!drag.id) return;
     if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4) drag.moved = true;
     pick(e);
@@ -819,7 +981,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       place(it);
     }
   };
-  const onUp = () => {
+  const onUp = (e: PointerEvent) => {
+    pointers.delete(e.pointerId);
+    anchorPan();
     // only a press that began on the desk (not on the controls or an overlay above it)
     if (!drag.down) return;
     drag.down = false;
@@ -832,7 +996,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   // it out or pushes it in, a tap into it opens it; the laptop opens or shuts. While things are
   // being moved, a tap on an album puts it back
   const onTap = (e: MouseEvent) => {
-    if (zoom.close || drag.dragged) return;
+    if (zoom.close || drag.dragged || !loading.done) return;
     if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 6) return;
     pick(e);
     const hit = hitThing();
@@ -864,9 +1028,83 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   renderer.domElement.addEventListener("click", onTap, { signal: stop.signal });
   addEventListener("pointermove", onMove, { signal: stop.signal });
   addEventListener("pointerup", onUp, { signal: stop.signal });
+  addEventListener("pointercancel", onUp, { signal: stop.signal });
+  // the lamp's glow at night (a bloom over what is brighter than white): not on a weak device;
+  // made the first time the lamp is on
+  const post: {
+    now: {
+      composer: EffectComposer;
+      bloom: UnrealBloomPass;
+      target: THREE.WebGLRenderTarget;
+    } | null;
+  } = { now: null };
+  const postOf = () => {
+    if (post.now) return post.now;
+    const size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const target = new THREE.WebGLRenderTarget(size.x, size.y, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+    });
+    const composer = new EffectComposer(renderer, target);
+    composer.setPixelRatio(renderer.getPixelRatio());
+    composer.setSize(host.clientWidth, host.clientHeight);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.5, 0.35, 1.6);
+    composer.addPass(bloom);
+    composer.addPass(new OutputPass());
+    post.now = { composer, bloom, target };
+    return post.now;
+  };
+  const draw = (glow = !options.light && lampOn.now > 0.02) => {
+    if (!glow) {
+      renderer.render(scene, camera);
+      return;
+    }
+    const p = postOf();
+    p.bloom.strength = 0.6 * Math.max(lampOn.now, 0.3);
+    p.composer.render();
+  };
+
+  // the room shown: the last frame with only the album is laid over it, and fades away
+  const reveal = () => {
+    draw();
+    const veil = document.createElement("canvas");
+    veil.width = renderer.domElement.width;
+    veil.height = renderer.domElement.height;
+    veil.getContext("2d")?.drawImage(renderer.domElement, 0, 0);
+    Object.assign(veil.style, {
+      position: "absolute",
+      inset: "0",
+      width: "100%",
+      height: "100%",
+      pointerEvents: "none",
+      transition: "opacity 700ms ease-out",
+    });
+    host.append(veil);
+    camera.layers.set(0);
+    renderer.shadowMap.needsUpdate = true;
+    loading.done = true;
+    controls.enabled = !zoom.close;
+    const gone = () => veil.remove();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) gone();
+    else {
+      requestAnimationFrame(() => {
+        veil.style.opacity = "0";
+      });
+      veil.addEventListener("transitionend", gone, { once: true });
+      setTimeout(gone, 1200);
+    }
+    options.onReady?.();
+  };
+  controls.enabled = false;
+  void assets.ready(WAIT_MS).then(() => {
+    if (!stop.signal.aborted) loading.asked = true;
+  });
+
   const resized = { once: false };
   const onResize = () => {
     renderer.setSize(host.clientWidth, host.clientHeight);
+    post.now?.composer.setSize(host.clientWidth, host.clientHeight);
     camera.aspect = host.clientWidth / host.clientHeight;
     // the whole desk fits across at the farthest (further back on a tall screen); closer is a
     // pinch or a turn of the wheel
@@ -889,6 +1127,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     state.frames = [...state.frames.filter((t) => performance.now() - t < 1000), performance.now()];
     // the lid eases toward open or shut; the screen lights when open
     const target = lid.open ? -1.85 : 0;
+    const moving =
+      Math.abs(target - lid.angle) > 1e-3 ||
+      Math.abs((drawerState.open ? DRAWER_PULL : 0) - drawerState.out) > 1e-4;
     lid.angle += (target - lid.angle) * Math.min(1, dt * 6);
     const lidNode = laptopModel.node("lid") ?? laptop.lid;
     lidNode.rotation.x = lid.angle;
@@ -930,7 +1171,20 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
         fly.arrived();
       }
     } else if (!zoom.close) controls.update();
-    renderer.render(scene, camera);
+    if (loading.asked && !loading.done) reveal();
+    const now = performance.now();
+    // the shadows again: when something moves (the lid, the drawer, a thing dragged, the hour),
+    // and twice a second whatever happens (a file that has come in)
+    if (moving || drag.id || now - state.shadowed > 500) {
+      renderer.shadowMap.needsUpdate = true;
+      state.shadowed = now;
+    }
+    // close over the album the 2D album is worked on and the desk round it stands still: drawn
+    // once a second only, to leave the frames to the album
+    if (!zoom.close || fly.active || now - state.drawn > 1000) {
+      draw();
+      state.drawn = now;
+    }
     state.frame = requestAnimationFrame(tick);
   };
 
@@ -1024,6 +1278,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       });
     },
     where: (thing) => {
+      if (!loading.done) return null;
       const open = realAlbum();
       const spine = albums.find((a) => a.seed === REAL)?.spine;
       const at =
@@ -1043,12 +1298,61 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       return at ? toScreen(at) : null;
     },
     drawerOpen: () => drawerState.out > DRAWER_PULL * 0.9,
+    camera: () => ({
+      position: camera.position.toArray(),
+      target: controls.target.toArray(),
+    }),
     fps: () => state.frames.length,
+    bench: () => {
+      const gl = renderer.getContext();
+      // waits for the GPU to finish what it was given
+      const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      const time = (glow: boolean) => {
+        draw(glow);
+        finish();
+        const t0 = performance.now();
+        Array.from({ length: 20 }).forEach(() => {
+          // as when something moves: the shadows drawn again too
+          renderer.shadowMap.needsUpdate = true;
+          draw(glow);
+        });
+        finish();
+        return Math.round(((performance.now() - t0) / 20) * 100) / 100;
+      };
+      const was = { shadows: renderer.shadowMap.enabled, env: scene.environment };
+      const contacts: THREE.Object3D[] = [];
+      scene.traverse((o) => {
+        if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshBasicMaterial)
+          if (o.material.alphaMap === contactMap) contacts.push(o);
+      });
+      const set = (shadows: boolean, env: boolean, contact: boolean) => {
+        renderer.shadowMap.enabled = shadows;
+        scene.environment = env ? was.env : null;
+        contacts.forEach((o) => {
+          o.visible = contact;
+        });
+      };
+      set(false, false, false);
+      const plain = time(false);
+      set(false, false, true);
+      const contact = time(false);
+      set(was.shadows, false, true);
+      const shadows = time(false);
+      set(was.shadows, true, true);
+      const environment = time(false);
+      const bloom = options.light ? environment : time(true);
+      set(was.shadows, true, true);
+      return { plain, contact, shadows, environment, bloom };
+    },
     dispose: () => {
       cancelAnimationFrame(state.frame);
       stop.abort();
       assets.dispose();
       controls.dispose();
+      post.now?.composer.dispose();
+      post.now?.target.dispose();
+      envMap?.dispose();
+      pmrem?.dispose();
       renderer.dispose();
       renderer.domElement.remove();
     },

@@ -94,6 +94,8 @@ export function Room3D() {
   // what the controls were last set to, for a scene rebuilt (lighter) to start from
   const latest = useRef(c);
   const [zoom, setZoom] = useReducer((_: Zoom, next: Zoom) => next, "desk");
+  // the room shown whole (its files loaded); until then only the album, on a plain desk
+  const [shown, reveal] = useReducer(() => true, false);
   const [app, dispatch] = useReducer(reducer, initialState);
   const snap = useSyncExternalStore(stickerStore.subscribe, stickerStore.getSnapshot);
   const { highlight } = useSyncExternalStore(feedback.subscribe, feedback.get);
@@ -104,6 +106,7 @@ export function Room3D() {
     const r = createRoom(host, {
       light: c.light,
       onAlbum: () => setZoom("going"),
+      onReady: reveal,
       onDrawer: () => {
         if (holds("drawer")) dispatch({ type: "open", overlay: { kind: "drawer" } });
       },
@@ -124,7 +127,9 @@ export function Room3D() {
     const stopTurn = pagePosition.subscribe(show);
     show();
     // for tests: where the things are on the screen, to tap them
-    Object.assign(window, { __room: { where: r.where, drawerOpen: r.drawerOpen } });
+    Object.assign(window, {
+      __room: { where: r.where, drawerOpen: r.drawerOpen, camera: r.camera, bench: r.bench },
+    });
     // drawn too slowly over its first seconds: a weak device after all
     const check = setTimeout(() => {
       if (r.fps() < 30) set({ slow: true });
@@ -221,7 +226,11 @@ export function Room3D() {
   };
 
   return (
-    <div className={styles.page} data-room-zoom={zoom} data-room-ready={ready ? "" : undefined}>
+    <div
+      className={styles.page}
+      data-room-zoom={zoom}
+      data-room-ready={ready && shown ? "" : undefined}
+    >
       <div key={c.light ? "light" : "full"} ref={mount} className={styles.stage} />
       {ready && zoom !== "desk" && (
         <div
