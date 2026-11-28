@@ -32,6 +32,59 @@ async function openRoom(page: Page): Promise<void> {
   await page.waitForTimeout(500);
 }
 
+type Camera = {
+  readonly position: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+};
+const cameraOf = (page: Page) =>
+  page.evaluate(
+    () => (window as unknown as { __room?: { camera: () => Camera } }).__room?.camera() ?? null,
+  );
+const DESK_TOP = 0.75;
+
+test("dragging and zooming only slide along the desk: the camera never sinks", async ({
+  page,
+  browserName,
+}) => {
+  test.setTimeout(90_000);
+  await openRoom(page);
+  const box = await page.locator("canvas[data-engine]").boundingBox();
+  if (!box) throw new Error("no canvas");
+  const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const before = await cameraOf(page);
+  // dragged up a long way, again and again, then down and sideways
+  const drag = async (dx: number, dy: number) => {
+    await page.mouse.move(mid.x, mid.y);
+    await page.mouse.down();
+    await page.mouse.move(mid.x + dx, mid.y + dy, { steps: 4 });
+    await page.mouse.up();
+  };
+  await drag(0, -box.height * 0.45);
+  await drag(0, -box.height * 0.45);
+  await drag(0, -box.height * 0.45);
+  const dragged = await cameraOf(page);
+  await drag(box.width * 0.4, box.height * 0.4);
+  // and come as close as the wheel allows (mobile WebKit has no wheel)
+  if (browserName !== "webkit") {
+    await page.mouse.move(mid.x, box.y + box.height * 0.9);
+    await Array.from({ length: 20 }).reduce<Promise<void>>(
+      (p) => p.then(() => page.mouse.wheel(0, -600)),
+      Promise.resolve(),
+    );
+  }
+  await page.waitForTimeout(800);
+  const close = await cameraOf(page);
+  [before, dragged, close].forEach((c) => {
+    if (!c) throw new Error("no camera");
+    expect(c.target[1]).toBeCloseTo(DESK_TOP, 5);
+    expect(c.position[1]).toBeGreaterThan(DESK_TOP + 0.5);
+    expect(Math.abs(c.target[0])).toBeLessThanOrEqual(1.5 + 1e-6);
+  });
+  // the drag moved the view along the desk (its height kept)
+  expect(dragged?.target[2]).not.toBeCloseTo(before?.target[2] ?? 0, 2);
+  expect(dragged?.position[1]).toBeCloseTo(before?.position[1] ?? 0, 5);
+});
+
 test("the pocket on the desk opens the pocket", async ({ page }) => {
   await receiveToPocket(page, "slime");
   await openRoom(page);
@@ -68,6 +121,9 @@ test("the drawer slides out, and a tap into it opens the drawer", async ({ page 
 test("the album, tapped, is come close to and worked on; a tap beside it goes back", async ({
   page,
 }) => {
+  // a long walk through the room, drawn by software WebGL (the lit, shadowed room takes a while
+  // per frame there)
+  test.setTimeout(60_000);
   await receive(page, "slime", SLIME);
   await openRoom(page);
   await tap(page, "album");

@@ -11,3 +11,35 @@ test("?room loads the files the manifest lists, without page errors", async ({ p
   await expect(canvas).toHaveAttribute("data-room-assets", /\bplant\b/, { timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+// While a listed file loads, the room is not shown (only the album, on a plain desk): no drawn
+// stand-in comes first to be swapped out. It is shown once the file is in.
+test("the room is shown only once the manifest's files have loaded", async ({ page }) => {
+  const held: { release: () => void } = { release: () => undefined };
+  const gate = new Promise<void>((resolve) => {
+    held.release = resolve;
+  });
+  await page.route("**/room/plant.glb", async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await page.goto("/?room");
+  const canvas = page.locator("canvas[data-engine]");
+  await expect(canvas).toBeVisible();
+  await page.waitForTimeout(1500);
+  await expect(page.locator("[data-room-ready]")).toHaveCount(0);
+  await expect(canvas).not.toHaveAttribute("data-room-assets", /\bplant\b/);
+  held.release();
+  await expect(page.locator("[data-room-ready]")).toHaveCount(1, { timeout: 15_000 });
+  await expect(canvas).toHaveAttribute("data-room-assets", /\bplant\b/);
+});
+
+test("a listed file that fails: the room is shown with the drawn thing", async ({ page }) => {
+  await page.route("**/room/plant.glb", (route) => route.fulfill({ status: 404 }));
+  await page.goto("/?room");
+  await expect(page.locator("[data-room-ready]")).toHaveCount(1, { timeout: 15_000 });
+  await expect(page.locator("canvas[data-engine]")).not.toHaveAttribute(
+    "data-room-assets",
+    /\bplant\b/,
+  );
+});

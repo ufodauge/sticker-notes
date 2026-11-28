@@ -4,8 +4,11 @@ import * as v from "valibot";
 
 // The 3D desk's things, each one either a file a designer made (under `public/room/`, listed in
 // `public/room/manifest.json`) or, without one, the shape drawn from code in `room-scene.ts`.
-// The scene starts at once with the drawn shapes; a file takes a shape's place when it has
-// loaded. A missing or broken file leaves the drawn shape (a quiet warning, nothing breaks).
+// A thing with a file listed in the manifest is not shown drawn while its file loads (its slot
+// stays empty): no drawn shape first and the file's after. The drawn shape is shown at once when
+// the manifest lists no file, when the file fails (a quiet warning, nothing breaks), or when
+// `ready` gives up waiting (the file then takes its place if it still comes). The scene shows the
+// room only once `ready` has settled (room-scene.ts).
 // The conventions for the files (units, axes, sizes, node names) are in `docs/room-assets.md`.
 
 type ModelSpec = {
@@ -77,7 +80,7 @@ export function parseManifest(json: unknown): {
 }
 
 type ModelSlot<N extends ModelName> = {
-  // put this in the scene: it holds the drawn shape until the file has loaded
+  // put this in the scene: empty until the manifest is read, then the file's or the drawn shape
   readonly object: THREE.Group;
   // a named node of what is shown now (the file's, or the drawn shape's)
   readonly node: (name: NodeOf<N>) => THREE.Object3D | undefined;
@@ -92,6 +95,9 @@ export type RoomAssets = {
   ) => ModelSlot<N>;
   // the material keeps its drawn texture (or plain colour) until the file has loaded
   readonly texture: (name: TextureName, material: THREE.MeshStandardMaterial) => void;
+  // settles once every file asked for so far has loaded or failed, or after `ms`; the things
+  // still waiting are then shown drawn
+  readonly ready: (ms: number) => Promise<void>;
   readonly dispose: () => void;
 };
 
@@ -119,15 +125,29 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
   // the file's path, once the manifest is in (and the room still open)
   const fileFor = (name: AssetName): Promise<string | null> =>
     manifest.then((files) => (stop.signal.aborted ? null : (files[name] ?? null)));
+  // what is still loading, and how to show a thing drawn if waiting for it is given up
+  const pending: Promise<void>[] = [];
+  const fallbacks: (() => void)[] = [];
 
   return {
     model: (name, drawn, carry) => {
       const object = new THREE.Group();
-      object.add(drawn);
-      const shown = { content: drawn };
-      void fileFor(name).then((file) => {
-        if (file === null) return;
-        gltf
+      const shown: { content: THREE.Object3D | null } = { content: null };
+      const show = (o: THREE.Object3D) => {
+        if (shown.content) object.remove(shown.content);
+        object.add(o);
+        shown.content = o;
+      };
+      const drawnInstead = () => {
+        if (!shown.content) show(drawn);
+      };
+      fallbacks.push(drawnInstead);
+      const settled = fileFor(name).then((file) => {
+        if (file === null) {
+          drawnInstead();
+          return undefined;
+        }
+        return gltf
           .loadAsync(base + file)
           .then(({ scene }) => {
             if (stop.signal.aborted) return;
@@ -141,9 +161,7 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
                 o.receiveShadow = true;
               }
             });
-            object.remove(shown.content);
-            object.add(scene);
-            shown.content = scene;
+            show(scene);
             if (carry) {
               const anchor = scene.getObjectByName(carry.node);
               if (anchor) {
@@ -153,14 +171,18 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
             }
             used(name);
           })
-          .catch(failed(name, file));
+          .catch((e: unknown) => {
+            failed(name, file)(e);
+            drawnInstead();
+          });
       });
-      return { object, node: (n) => shown.content.getObjectByName(n) };
+      pending.push(settled);
+      return { object, node: (n) => shown.content?.getObjectByName(n) };
     },
     texture: (name, material) => {
-      void fileFor(name).then((file) => {
-        if (file === null) return;
-        images
+      const settled = fileFor(name).then((file) => {
+        if (file === null) return undefined;
+        return images
           .loadAsync(base + file)
           .then((t) => {
             if (stop.signal.aborted) return;
@@ -178,7 +200,19 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
           })
           .catch(failed(name, file));
       });
+      pending.push(settled);
     },
+    ready: (ms) =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, ms);
+        stop.signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+        void Promise.allSettled(pending).then(() => {
+          clearTimeout(timer);
+          resolve();
+        });
+      }).then(() => {
+        if (!stop.signal.aborted) fallbacks.forEach((f) => f());
+      }),
     dispose: () => stop.abort(),
   };
 }
