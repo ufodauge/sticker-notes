@@ -10,7 +10,7 @@ test("300 stickers: import, 26 pages, drag stays smooth", async ({ page }, info)
   // WebKit: midday, with none. WebKit here composites without a GPU, and any layer over the whole
   // screen costs it a few hundred ms per drag that an iPhone (compositing on its GPU) does not
   // pay; the evening on a real iPhone is on the device checklist in docs/progress.md.
-  const hour = info.project.name === "webkit" ? "12:30" : "17:30";
+  const hour = info.project.name.startsWith("webkit") ? "12:30" : "17:30";
   await page.clock.setFixedTime(new Date(`2026-11-26T${hour}:00`));
   await page.goto("/");
   await page.getByRole("button", { name: "メニュー" }).click();

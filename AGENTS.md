@@ -86,6 +86,7 @@ These commands map to their corresponding tools. For example, `vp dev --port 300
 - `src/core` is pure (no DOM / browser storage; enforced by lint). `src/data` wraps browser APIs. `src/ui` is React.
 - No effect-fired async: Suspense (`use`), browser events (`data/inbox.ts`), ref-callback cleanup, AbortController. `useEffect` only inside `src/ui/effects/` with a cleanup (custom rules in `lint/plugin.js`).
 - `test/vectors/payload-v1.json` is part of payload v1: never change it. Palette contents (`src/core/palette-data.ts`) may change while the app is unpublished; once announced, the contents of each ID are frozen (new IDs only, 32-ID cap).
+- The frame-time measurements (`e2e/scale.spec.ts`) run in their own projects (`chromium-perf`, `webkit-perf`) after the rest, one at a time: beside the room's software-drawn WebGL tests they measured the machine's load, not the app.
 - Verify: `vp run verify` (= `vp check` + `tsc -b --runExternalCode` + React Compiler bail-out check + `vp test run`); E2E: `vp run test:e2e`.
 - CSS Modules are typed by the local TS content mapper `tools/css-modules-content-mapper` (no generated .d.ts). Editors must allow external code for it (TS 7 `runExternalCode`).
 - The debug menu exists only in the dev server and in builds made with `VITE_DEBUG=1` (`src/ui/debug-build.ts`; the e2e build sets it). A plain `vp build` (the deploy) leaves its code and words out: keep debug-only words in `debugText`, not `t`.

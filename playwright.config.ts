@@ -25,8 +25,22 @@ export default defineConfig({
     },
   },
   projects: [
-    { name: "chromium", use: { ...devices["Pixel 7"] } },
-    { name: "webkit", use: { ...devices["iPhone 15"] } },
+    { name: "chromium", testIgnore: /scale\.spec/, use: { ...devices["Pixel 7"] } },
+    { name: "webkit", testIgnore: /scale\.spec/, use: { ...devices["iPhone 15"] } },
+    // the frame-time measurements run alone, one after the other, when the rest are done: beside
+    // the room's software-drawn WebGL tests they would be measuring the machine's load
+    {
+      name: "chromium-perf",
+      testMatch: /scale\.spec/,
+      dependencies: ["chromium", "webkit"],
+      use: { ...devices["Pixel 7"] },
+    },
+    {
+      name: "webkit-perf",
+      testMatch: /scale\.spec/,
+      dependencies: ["chromium-perf"],
+      use: { ...devices["iPhone 15"] },
+    },
   ],
   webServer: {
     command: `vp build && vp preview --port ${PORT} --strictPort`,
