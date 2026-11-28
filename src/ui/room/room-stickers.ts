@@ -37,7 +37,7 @@ export const fromDesk = (r: DeskRect, x: number, z: number): { u: number; v: num
 });
 
 // a sticker's side on the desk per step of its scale (desk units; an album page is 0.48 wide)
-const SIDE_PER_SCALE = 0.07;
+const SIDE_PER_SCALE = 0.11;
 
 // a sticker's side on the desk, from its scale
 export const deskSize = (scale: number): number => SIDE_PER_SCALE * scale;

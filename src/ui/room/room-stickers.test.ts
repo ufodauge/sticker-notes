@@ -25,5 +25,5 @@ test("a place on the top maps back to where it came from; past the edge it stops
 
 test("a sticker grows with its scale, and stays a fraction of the desk", () => {
   expect(deskSize(2)).toBeCloseTo(deskSize(1) * 2, 9);
-  expect(deskSize(4)).toBeLessThan(RECT.d / 4);
+  expect(deskSize(4)).toBeLessThan(RECT.d / 2);
 });
