@@ -8,6 +8,7 @@ import {
   pocketButton,
   receive,
   receiveToPocket,
+  savedPositions,
   turnPage,
 } from "./helpers.ts";
 
@@ -16,10 +17,12 @@ import {
 
 const SLIME = "X @sticker_fan2026";
 
-type Thing = "album" | "spine" | "drawer" | "drawer-inside" | "pocket";
+type Thing = "album" | "spine" | "drawer" | "drawer-inside" | "pocket" | `desk-sticker:${string}`;
 type Handle = {
   readonly where: (t: Thing) => { x: number; y: number } | null;
   readonly drawerOpen: () => boolean;
+  readonly deskStickers: () => string[];
+  readonly flights: () => number;
 };
 
 const where = (page: Page, thing: Thing) =>
@@ -156,6 +159,113 @@ test("the album, tapped, is come close to and worked on; a tap beside it goes ba
     .toBe(true);
   await tap(page, "drawer-inside");
   await expect(page.getByRole("button", { name: `${SLIME} を取り出す` })).toBeVisible();
+});
+
+// the stickers stuck on the bare desk
+const onDesk = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __room?: Handle }).__room?.deskStickers() ?? []);
+
+// a sticker pulled out of the pocket onto the flat desk, then moved to a place the 3D desk shows
+// clear of its things (a left third, in the middle of the depth)
+async function stickOnDesk(page: Page): Promise<void> {
+  await receiveToPocket(page, "slime");
+  // the note of who it came from lies at the foot of a phone's screen for a while
+  await expect(page.getByRole("status")).toHaveCount(0, { timeout: 9000 });
+  const book = await page.locator("[data-open]").boundingBox();
+  const pocket = await pocketButton(page).boundingBox();
+  if (!book || !pocket) throw new Error("no book");
+  await page.mouse.move(pocket.x + pocket.width / 2, pocket.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(60, Math.max(40, book.y - 40), { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => (await savedPositions(page)).length).toBe(1);
+  await page.evaluate(async () => {
+    const db: IDBDatabase = await new Promise((resolve, reject) => {
+      const r = indexedDB.open("sticker-notes");
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    const store = db.transaction("placements", "readwrite").objectStore("placements");
+    const rows = await new Promise<{ x: number; y: number }[]>((resolve) => {
+      const q = store.getAll();
+      q.onsuccess = () => resolve(q.result as { x: number; y: number }[]);
+    });
+    const done = new Promise((resolve) => {
+      store.transaction.oncomplete = resolve;
+    });
+    rows.forEach((p) => store.put({ ...p, x: 0.15, y: 0.55 }));
+    await done;
+    db.close();
+  });
+}
+
+test("a sticker stuck on the flat desk lies on the 3D desk; dragged, it slides and is saved", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await stickOnDesk(page);
+  await openRoom(page);
+  await expect.poll(() => onDesk(page)).toHaveLength(1);
+  const [id] = await onDesk(page);
+  const thing = `desk-sticker:${id}` as const;
+  const before = await where(page, thing);
+  if (!before) throw new Error("not on screen");
+  const saved = await savedPositions(page);
+  await page.mouse.move(before.x, before.y);
+  await page.mouse.down();
+  await page.mouse.move(before.x + 140, before.y + 10, { steps: 8 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await savedPositions(page))[0]?.x ?? 0)
+    .toBeGreaterThan((saved[0]?.x ?? 0) + 0.02);
+  const after = await where(page, thing);
+  expect((after?.x ?? 0) - before.x).toBeGreaterThan(60);
+  // dragged, not tapped: no bar
+  await expect(page.getByRole("button", { name: "捨てる" })).toHaveCount(0);
+  // still the desk's, not a page's
+  expect(await placementsPerPage(page)).toEqual([]);
+});
+
+test("a sticker on the 3D desk is selected by a tap, and thrown into the drawer", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await stickOnDesk(page);
+  await openRoom(page);
+  await expect.poll(() => onDesk(page)).toHaveLength(1);
+  const [id] = await onDesk(page);
+  await tap(page, `desk-sticker:${id}`);
+  await expect(page.getByRole("button", { name: "捨てる" })).toBeVisible();
+  await page.getByRole("button", { name: "捨てる" }).click();
+  // it hops into the drawer, then is gone from the desk
+  await expect.poll(() => onDesk(page), { timeout: 10_000 }).toHaveLength(0);
+  // the drawer holds it once the hop is over
+  await tap(page, "drawer");
+  await expect(async () => {
+    await tap(page, "drawer-inside");
+    await expect(page.getByRole("dialog", { name: "引き出し" })).toBeVisible({ timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await expect(page.getByRole("button", { name: `${SLIME} を取り出す` })).toBeVisible();
+});
+
+test("a sticker arriving in the pocket flies in", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openRoom(page);
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragmentOf("slime"));
+  await page.waitForFunction(
+    () => ((window as unknown as { __room?: Handle }).__room?.flights() ?? 0) > 0,
+    null,
+    { polling: "raf", timeout: 10_000 },
+  );
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __room?: Handle }).__room?.flights() ?? -1),
+    )
+    .toBe(0);
+  await tap(page, "pocket");
+  await expect(page.getByRole("button", { name: `${SLIME} を手に取る` })).toBeVisible();
 });
 
 const createButton = (page: Page) =>

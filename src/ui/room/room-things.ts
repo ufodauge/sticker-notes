@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Sticker } from "../../core/payload.ts";
 import { jumble } from "../album/jumble.ts";
 import { paintFace, stickerCanvas, type FaceArt } from "../album/page-paint.ts";
+import type { DeskSticker } from "./room-stickers.ts";
 
 // The real album's things on the three-dimensional desk (`?room`): the open spread's pages
 // painted the way the 2D album paints them, the drawer in the desk's front with the stickers
@@ -18,6 +19,8 @@ export type RoomContent = {
   readonly drawer: readonly Kept[];
   // in the pocket, the first on top
   readonly pocket: readonly Kept[];
+  // stuck on the desk's bare top
+  readonly desk: readonly DeskSticker[];
 };
 
 const sRGB = (t: THREE.CanvasTexture): THREE.CanvasTexture => {
