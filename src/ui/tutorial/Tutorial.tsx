@@ -6,6 +6,7 @@ import common from "../common.module.css";
 import { t } from "../messages.ts";
 import styles from "./Tutorial.module.css";
 import { tease } from "../album/tease.ts";
+import { anchors } from "./anchors.ts";
 import { tutorial } from "./tutorial-store.ts";
 
 // The first time through, shown rather than told. Each step shows itself on the real thing: one
@@ -38,6 +39,25 @@ const visibleElement = (selector: string): Element | undefined =>
 
 const visible = (selector: string): DOMRect | undefined =>
   visibleElement(selector)?.getBoundingClientRect();
+
+// a thing of the 3D desk (anchors.ts), when it is on the screen
+const anchored = (thing: "album" | "pocket"): DOMRect | undefined => {
+  const r = anchors.get(thing);
+  return r && onScreen(r) ? r : undefined;
+};
+
+// a beating ring on a thing, to be tapped
+const tapOn = (r: DOMRect): Cue => {
+  const c = centre(r);
+  return { mark: "ring", at: r, from: c, to: c };
+};
+
+// on the 3D desk seen from afar, the album's pages are not there to show a step on: the album
+// beats, to be come close to
+const albumFromAfar = (): Cue | null => {
+  const album = anchored("album");
+  return album ? tapOn(album) : null;
+};
 
 // the sample sticker that wants to come off (its edge curls up now and then: album/tease.ts)
 // the one chosen for this cue
@@ -76,7 +96,7 @@ const pressing: { down: boolean } = { down: false };
 function cueOf(flow: TutorialFlow, stateId: string): Cue | null {
   if (stateId === "peel") {
     const el = teased();
-    if (!el) return null;
+    if (!el) return albumFromAfar();
     // chosen while it is in view; touched, it lies flat (PageCanvas) and curls again only once
     // let go
     if (!pressing.down) chosen.id = el.getAttribute("data-grab");
@@ -97,7 +117,7 @@ function cueOf(flow: TutorialFlow, stateId: string): Cue | null {
       .map((el) => el.getBoundingClientRect())
       .filter((r) => r.width > 0 && r.right > 0 && r.left < innerWidth)
       .sort((a, b) => b.right - a.right)[0];
-    if (!page) return null;
+    if (!page) return albumFromAfar();
     const floor = innerHeight - 96;
     // its corner in view: the corner folds over
     if (page.right <= innerWidth && page.bottom <= floor) {
@@ -125,14 +145,15 @@ function cueOf(flow: TutorialFlow, stateId: string): Cue | null {
   }
   if (stateId === "create") {
     const b = visible(`nav [aria-label="${t.app.create.label}"]`);
-    if (!b) return null;
-    const c = centre(b);
-    return { mark: "ring", at: b, from: c, to: c };
+    return b ? tapOn(b) : null;
   }
   if (stateId === "pocket" || (flow === "tutorial.received" && stateId === "place")) {
-    const pocket = visible("[data-pocket]");
+    // the 2D pocket, or the 3D desk's seen from afar
+    const pocket = visible("[data-pocket]") ?? anchored("pocket");
+    if (!pocket) return null;
     const paper = visible("[data-facing]");
-    if (!pocket || !paper) return null;
+    // no page in view (the 3D desk from afar): the pocket is tapped, to take one out of it
+    if (!paper) return tapOn(pocket);
     // onto the lower part of the page, clear of what is stuck there already
     const to = { x: paper.left + paper.width * 0.5, y: paper.top + paper.height * 0.75 };
     return { mark: "ring", at: pocket, from: centre(pocket), to };

@@ -8,6 +8,7 @@ import {
 import { stickerStore } from "../../data/sticker-store.ts";
 import { Album } from "../album/Album.tsx";
 import { pagePosition } from "../album/page-position.ts";
+import { Pocket } from "../album/Pocket.tsx";
 import { initialState, reducer } from "../app-state.ts";
 import common from "../common.module.css";
 import { finishLeaving, imageDrop, openCreate, pocketOf } from "../desk-actions.ts";
@@ -15,6 +16,7 @@ import { feedback } from "../feedback.ts";
 import { debugText, t } from "../messages.ts";
 import { Overlays } from "../Overlays.tsx";
 import { Toolbar } from "../Toolbar.tsx";
+import { anchors } from "../tutorial/anchors.ts";
 import { contentOf } from "./room-content.ts";
 import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scene.ts";
 import styles from "./Room3D.module.css";
@@ -123,12 +125,23 @@ export function Room3D() {
     show();
     // for tests: where the things are on the screen, to tap them
     Object.assign(window, { __room: { where: r.where, drawerOpen: r.drawerOpen } });
+    // for the tutorial's cues: the album and the pocket, while the desk is seen from afar
+    const fromAfar = (thing: "album" | "pocket", size: number) => () => {
+      const at = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      const p = at ? r.where(thing) : null;
+      return p ? new DOMRect(p.x - size / 2, p.y - size / 2, size, size) : null;
+    };
+    const unanchor = [
+      anchors.set("album", fromAfar("album", 96)),
+      anchors.set("pocket", fromAfar("pocket", 64)),
+    ];
     // drawn too slowly over its first seconds: a weak device after all
     const check = setTimeout(() => {
       if (r.fps() < 30) setSlow(true);
     }, 3000);
     return () => {
       clearTimeout(check);
+      unanchor.forEach((f) => f());
       stopStore();
       stopTurn();
       Reflect.deleteProperty(window, "__room");
@@ -241,6 +254,15 @@ export function Room3D() {
               onLeft={() => finishLeaving(app, dispatch)}
             />
           </div>
+          {/* close over the album the 3D pocket is out of sight: the 2D one lies at the corner,
+              to pull a sticker from straight onto the page (as on the 2D desk) */}
+          {stickers.length > 0 && (
+            <Pocket
+              stickers={pocketOf(ready)}
+              highlight={highlight}
+              onOpen={() => dispatch({ type: "open", overlay: { kind: "pocket" } })}
+            />
+          )}
         </div>
       )}
       <Toolbar

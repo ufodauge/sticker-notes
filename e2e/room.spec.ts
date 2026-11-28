@@ -1,7 +1,15 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { fragmentOf, placementsPerPage, receive, receiveToPocket } from "./helpers.ts";
+import {
+  edgeOf,
+  fragmentOf,
+  placementsPerPage,
+  pocketButton,
+  receive,
+  receiveToPocket,
+  turnPage,
+} from "./helpers.ts";
 
 // The three-dimensional desk (debug builds, `?room`): its album, drawer and pocket are the real
 // ones. Things in the scene are tapped where the scene says they are on the screen.
@@ -142,4 +150,73 @@ test("a sticker received by link on the desk: the note, the beat, and it is in t
   await tap(page, "pocket");
   await expect(page.getByRole("dialog", { name: "ポケット" })).toBeVisible();
   await expect(page.getByRole("button", { name: `${SLIME} を手に取る` })).toBeVisible();
+});
+
+test.describe("the first visit on the desk", () => {
+  // as a new visitor meets it (the other tests skip it)
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  const caption = (page: Page) => page.locator("[data-tutorial]");
+  const cue = (page: Page) => page.locator('[data-tutorial] [data-mark="ring"]');
+
+  // the cue's ring lies over a thing of the scene
+  async function ringOver(page: Page, thing: Thing): Promise<void> {
+    await expect(cue(page)).toBeVisible();
+    await expect
+      .poll(async () => {
+        const at = await where(page, thing);
+        const box = await cue(page).locator("span").first().boundingBox();
+        if (!at || !box) return Infinity;
+        return Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y);
+      })
+      .toBeLessThan(8);
+  }
+
+  test("the album beats from afar; close over it, the samples are peeled and the page turned; made, a friend's comes to the pocket", async ({
+    page,
+  }) => {
+    // the whole first visit, with a 3D scene drawn all along
+    test.setTimeout(90_000);
+    await page.goto("/?room");
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:peel");
+    // seen from afar: the album is what to come close to
+    await ringOver(page, "album");
+    await tap(page, "album");
+    await expect(page.locator('[data-room-zoom="close"]')).toHaveCount(1, { timeout: 10_000 });
+    // close over it: a sample's edge curls up, as on the 2D desk
+    await expect(page.locator("[data-teased]")).toHaveCount(1);
+    const sample = page
+      .locator("[data-facing]")
+      .getByRole("button", { name: "X @sticker_notes" })
+      .first();
+    const from = await edgeOf(sample);
+    const book = await page.locator("[data-open] [data-facing]").first().boundingBox();
+    if (!book) throw new Error("no page");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 20, from.y - 30, { steps: 6 });
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:place");
+    // put down elsewhere on the page
+    await page.mouse.move(book.x + book.width * 0.5, book.y + book.height * 0.8, { steps: 8 });
+    await page.mouse.up();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:turn");
+    await turnPage(page, 1);
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:create");
+    // the create button on the toolbar beats
+    await expect(cue(page)).toBeVisible();
+    await createButton(page).click();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:making");
+    await page.locator('input[type="file"]').setInputFiles("test/fixtures/sample.png");
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:pocket");
+    // close over the album, the 2D pocket lies at the corner with the friend's in it
+    await expect(pocketButton(page)).toHaveAccessibleName("ポケット(1枚)");
+    // from afar, the pocket on the desk beats
+    await page.mouse.click(8, 8);
+    await expect(page.locator('[data-room-zoom="desk"]')).toHaveCount(1, { timeout: 10_000 });
+    await ringOver(page, "pocket");
+    await tap(page, "pocket");
+    await page.getByRole("button", { name: "シール を手に取る", exact: true }).click();
+    await page.getByRole("button", { name: "はがしてページに貼る" }).click();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
+  });
 });
