@@ -1,5 +1,5 @@
 import type { Sticker } from "../../core/payload.ts";
-import { hasRoom, localOf, surfaceOf } from "../../core/surface.ts";
+import { hasRoom, localOf, SURFACES, surfaceOf } from "../../core/surface.ts";
 import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { frameOf } from "../scene/frame.ts";
@@ -124,6 +124,20 @@ export type DropTarget =
     }
   | { readonly kind: "pocket" };
 
+// The 3D desk's way of finding the bare desk under a point of the screen, as it lies on the flat
+// desk (0..1 each way); none while the flat desk is the one shown.
+type DeskProbe = (x: number, y: number) => { readonly u: number; readonly v: number } | null;
+const probe: { now: DeskProbe | null } = { now: null };
+
+export const deskProbe = {
+  set: (find: DeskProbe): (() => void) => {
+    probe.now = find;
+    return () => {
+      if (probe.now === find) probe.now = null;
+    };
+  },
+};
+
 // What lies under a point: the pocket, a thing on the desk (the one on top), a page (null for
 // the blank spread after the last page, which a sticker put on it makes into a page), or else the
 // bare desk around them all. A surface is given as a page with the surface's ID, the point where
@@ -171,7 +185,14 @@ export function dropTarget(x: number, y: number): DropTarget | undefined {
     return { kind: "page", pageId, ...at };
   }
   const desk = onDesk ? document.querySelector<HTMLElement>("[data-desk-top]") : null;
-  return desk ? (onSurface(desk) ?? undefined) : undefined;
+  if (desk) return onSurface(desk) ?? undefined;
+  // the 3D desk's top
+  const seen = onDesk ? probe.now?.(x, y) : null;
+  if (!seen) return undefined;
+  const snap = stickerStore.getSnapshot();
+  const placements = snap.status === "ready" ? snap.placements : [];
+  if (!hasRoom("desk", placements, state.held?.stickerId)) return undefined;
+  return { kind: "page", pageId: SURFACES.desk.id, x: seen.u, y: seen.v };
 }
 
 // The size a sticker of the given scale has on a page as it is shown now.

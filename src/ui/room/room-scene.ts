@@ -6,7 +6,9 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { roomLightAt, type Weather } from "../../core/daylight.ts";
+import type { Sticker } from "../../core/payload.ts";
 import { roomAssets } from "./room-assets.ts";
+import { createDeskStickers, fromDesk } from "./room-stickers.ts";
 import {
   ALBUM_PAGE,
   DRAWER_PULL,
@@ -34,6 +36,13 @@ export type RoomOptions = {
   // a tap into the open drawer
   readonly onDrawer?: () => void;
   readonly onPocket?: () => void;
+  // a tap on a sticker stuck on the desk (its placement's ID), or on anything else (null)
+  readonly onDeskSticker?: (placementId: string | null) => void;
+  // a sticker stuck on the desk slid to a new place (as fractions of the flat desk)
+  readonly onDeskMoved?: (
+    placementId: string,
+    at: { readonly u: number; readonly v: number },
+  ) => void;
   // the room shown whole: the files the manifest lists have loaded (or failed, or were waited
   // for long enough). Until then only the album is seen, on a plain desk
   readonly onReady?: () => void;
@@ -48,7 +57,13 @@ export type ScreenBox = {
 };
 
 // what a test (or anyone) can point at on the screen
-type RoomThing = "album" | "spine" | "drawer" | "drawer-inside" | "pocket";
+type RoomThing =
+  | "album"
+  | "spine"
+  | "drawer"
+  | "drawer-inside"
+  | "pocket"
+  | `desk-sticker:${string}`;
 
 export type Room = {
   readonly setTime: (hour: number, month: number) => void;
@@ -63,6 +78,19 @@ export type Room = {
   // where a thing is on the screen (page pixels), if it is there
   readonly where: (thing: RoomThing) => { readonly x: number; readonly y: number } | null;
   readonly drawerOpen: () => boolean;
+  // the placements of the stickers stuck on the desk that are drawn (for tests)
+  readonly deskStickers: () => readonly string[];
+  // how many stickers are in flight (for tests)
+  readonly flights: () => number;
+  // the selected desk sticker (a placement's ID) is lifted a little
+  readonly setSelected: (placementId: string | null) => void;
+  // a sticker has landed (feedback.ts): into the pocket from above, into the drawer, or pressed
+  // down on the desk; each a short flight or settling (none with reduced motion)
+  readonly landed: (effect: string, stickerId: string, sticker: Sticker | undefined) => void;
+  // a desk sticker thrown away: it hops into the drawer, then `done`
+  readonly discard: (placementId: string, done: () => void) => void;
+  // where a point of the screen lies on the desk's top, as on the flat desk (0..1 each way)
+  readonly deskPoint: (x: number, y: number) => { readonly u: number; readonly v: number } | null;
   // where the camera is and what it looks at (for tests)
   readonly camera: () => {
     readonly position: readonly [number, number, number];
@@ -532,6 +560,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   underDesk.position.set(0, 0.002, deskCentreZ);
   scene.add(underDesk);
   const deskOrigin = new THREE.Vector3(-DESK.w / 2, DESK.top, deskBackZ + 0.05);
+  const deskRect = { left: deskOrigin.x, back: deskOrigin.z, w: DESK.w, d: DESK.d, top: DESK.top };
+  const deskStickers = createDeskStickers(scene, deskRect);
   const cellCentre = (col: number, row: number, size: Footprint) =>
     new THREE.Vector3(
       deskOrigin.x + (col + size.cols / 2) * CELL,
@@ -905,7 +935,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const owner = (o: THREE.Object3D | null): THREE.Object3D | null =>
     o === null
       ? null
-      : o.userData.item || o.userData.album !== undefined || o.userData.thing
+      : o.userData.item ||
+          o.userData.album !== undefined ||
+          o.userData.thing ||
+          o.userData.deskSticker
         ? o
         : owner(o.parent);
   const shown = (o: THREE.Object3D | null): boolean => o === null || (o.visible && shown(o.parent));
@@ -922,6 +955,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     moved: false,
     down: false,
     dragged: false,
+    // a sticker on the desk being slid (its placement), and the grab's distance from its centre
+    sticker: null as string | null,
+    grab: { x: 0, z: 0 },
   };
   // seen close over the album (the 2D album lies over it then): the desk takes no touches
   const zoom = {
@@ -939,7 +975,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   };
   const anchorPan = () => {
     const [only] = pointers.size === 1 ? [...pointers.values()] : [];
-    pan.anchor = only && !drag.id && !zoom.close && loading.done ? deskAt(only.x, only.y) : null;
+    pan.anchor =
+      only && !drag.id && !drag.sticker && !zoom.close && loading.done
+        ? deskAt(only.x, only.y)
+        : null;
   };
   const onDown = (e: PointerEvent) => {
     if (zoom.close || !loading.done) return;
@@ -952,7 +991,14 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     const hit = hitThing();
     drag.id =
       state.editing && hit && typeof hit.userData.item === "string" ? hit.userData.item : null;
-    controls.enabled = drag.id === null;
+    const stuck = hit?.userData.deskSticker;
+    drag.sticker = !state.editing && typeof stuck === "string" ? stuck : null;
+    if (drag.sticker) {
+      const at = deskAt(e.clientX, e.clientY);
+      const now = deskStickers.where(drag.sticker);
+      drag.grab = at && now ? { x: now.x - at.x, z: now.z - at.z } : { x: 0, z: 0 };
+    }
+    controls.enabled = drag.id === null && drag.sticker === null;
     anchorPan();
   };
   const onMove = (e: PointerEvent) => {
@@ -965,6 +1011,12 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
         controls.target.add(by);
         keepOnDesk();
       }
+    }
+    if (drag.sticker) {
+      if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4) drag.moved = true;
+      const at = drag.moved ? deskAt(e.clientX, e.clientY) : null;
+      if (at) deskStickers.slide(drag.sticker, at.x + drag.grab.x, at.z + drag.grab.z);
+      return;
     }
     if (!drag.id) return;
     if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 4) drag.moved = true;
@@ -987,8 +1039,13 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     // only a press that began on the desk (not on the controls or an overlay above it)
     if (!drag.down) return;
     drag.down = false;
-    drag.dragged = drag.id !== null && drag.moved;
+    drag.dragged = (drag.id !== null || drag.sticker !== null) && drag.moved;
+    // a sticker slid across the desk is let go where it lies: saved
+    const slid = drag.sticker && drag.moved ? deskStickers.where(drag.sticker) : null;
+    if (drag.sticker && slid)
+      options.onDeskMoved?.(drag.sticker, fromDesk(deskRect, slid.x, slid.z));
     drag.id = null;
+    drag.sticker = null;
     controls.enabled = !zoom.close;
   };
   // a tap (a click, so that what it opens is not hit by the click itself): a spine takes its
@@ -1000,7 +1057,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 6) return;
     pick(e);
     const hit = hitThing();
-    if (!hit) return;
+    const tapped = typeof hit?.userData.deskSticker === "string" ? hit.userData.deskSticker : null;
+    if (!state.editing) options.onDeskSticker?.(tapped);
+    if (!hit || tapped) return;
     const it = items.find((x) => x.id === hit.userData.item);
     if (state.editing) {
       if (it?.kind === "album") putBack(it.id);
@@ -1173,6 +1232,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     } else if (!zoom.close) controls.update();
     if (loading.asked && !loading.done) reveal();
     const now = performance.now();
+    // stickers settling or in flight: drawn every frame while they move
+    const flying = deskStickers.tick(now);
     // the shadows again: when something moves (the lid, the drawer, a thing dragged, the hour),
     // and twice a second whatever happens (a file that has come in)
     if (moving || drag.id || now - state.shadowed > 500) {
@@ -1181,7 +1242,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     }
     // close over the album the 2D album is worked on and the desk round it stands still: drawn
     // once a second only, to leave the frames to the album
-    if (!zoom.close || fly.active || now - state.drawn > 1000) {
+    if (!zoom.close || fly.active || flying || now - state.drawn > 1000) {
       draw();
       state.drawn = now;
     }
@@ -1213,6 +1274,23 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   };
   const worldOf = (o: THREE.Object3D, local: THREE.Vector3) => o.localToWorld(local.clone());
+  const reduced = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // a point over the desk above the top of the screen: what arrives comes from there
+  const aboveScreen = () => {
+    const r = renderer.domElement.getBoundingClientRect();
+    const at = deskAt(r.left + r.width * 0.55, r.top - r.height * 0.1);
+    return (at ?? new THREE.Vector3(0, DESK.top, deskBackZ)).setY(DESK.top + 1.4);
+  };
+  // thrown into the drawer: down into it when it is open, else a hop to its front. What flew in
+  // on its own (a desk sticker thrown away) is not flown again when it lands in the drawer
+  const skipDrawer = new Set<string>();
+  const intoDrawer = () => ({
+    to: drawerState.open
+      ? new THREE.Vector3(hole.x, hole.y0 + 0.06, deskFrontZ + DRAWER_PULL - 0.3)
+      : new THREE.Vector3(hole.x, DESK.top - 0.12, deskFrontZ + 0.06),
+    ms: 520,
+    arc: 0.3,
+  });
   state.frame = requestAnimationFrame(tick);
 
   return {
@@ -1234,6 +1312,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       paintReal();
       drawerBox.fill(c.drawer);
       pocket.fill(c.pocket);
+      deskStickers.set(c.desk);
     },
     zoomIn: (box, arrived) => {
       const open = realAlbum();
@@ -1279,6 +1358,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     },
     where: (thing) => {
       if (!loading.done) return null;
+      if (thing.startsWith("desk-sticker:")) {
+        const p = deskStickers.where(thing.slice("desk-sticker:".length));
+        return p ? toScreen(p) : null;
+      }
       const open = realAlbum();
       const spine = albums.find((a) => a.seed === REAL)?.spine;
       const at =
@@ -1298,6 +1381,58 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       return at ? toScreen(at) : null;
     },
     drawerOpen: () => drawerState.out > DRAWER_PULL * 0.9,
+    deskStickers: () => deskStickers.ids(),
+    flights: () => deskStickers.flying(),
+    setSelected: (id) => deskStickers.setSelected(id),
+    landed: (effect, stickerId, sticker) => {
+      // out of sight (close over the album), or not drawn yet: nothing to see
+      if (!loading.done || zoom.close || reduced()) return;
+      if (effect === "pressed" || effect === "lifted") deskStickers.settleSticker(stickerId);
+      if (!sticker) return;
+      if (effect === "pocket") {
+        // from above the top of the screen, in an arc, into the pocket
+        deskStickers.fly({
+          sticker,
+          from: aboveScreen(),
+          to: worldOf(pocket.group, new THREE.Vector3(0, 0.05, -0.1)),
+          ms: 700,
+          arc: 0.35,
+          size: [0.34, 0.17],
+          spin: 0.9,
+        });
+      }
+      if (effect === "drawer" && !skipDrawer.delete(stickerId)) {
+        const from =
+          realAlbum()
+            ?.position.clone()
+            .setY(DESK.top + 0.05) ?? aboveScreen();
+        deskStickers.fly({ sticker, from, ...intoDrawer(), size: [0.17, 0.06], spin: 0.5 });
+      }
+    },
+    discard: (placementId, done) => {
+      const taken = deskStickers.take(placementId);
+      if (!taken || reduced()) {
+        done();
+        return;
+      }
+      skipDrawer.add(taken.stickerId);
+      deskStickers.fly({
+        sticker: taken.sticker,
+        from: taken.from,
+        ...intoDrawer(),
+        size: [taken.size, 0.05],
+        spin: 0.4,
+        done,
+      });
+    },
+    deskPoint: (x, y) => {
+      if (!loading.done) return null;
+      const at = deskAt(x, y);
+      if (!at) return null;
+      const u = (at.x - deskRect.left) / deskRect.w;
+      const v = (at.z - deskRect.back) / deskRect.d;
+      return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : null;
+    },
     camera: () => ({
       position: camera.position.toArray(),
       target: controls.target.toArray(),
@@ -1347,6 +1482,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     dispose: () => {
       cancelAnimationFrame(state.frame);
       stop.abort();
+      deskStickers.dispose();
       assets.dispose();
       controls.dispose();
       post.now?.composer.dispose();

@@ -1,4 +1,5 @@
 import { sortedPages } from "../../core/album.ts";
+import { SURFACES } from "../../core/surface.ts";
 import type { Ready } from "../../data/sticker-store.ts";
 import { spreadsOf } from "../album/book.ts";
 import type { FaceArt } from "../album/page-paint.ts";
@@ -20,5 +21,9 @@ export function contentOf(snap: Ready, spread: number): RoomContent {
           stickers,
         }
       : { kind: "blank" };
-  return { left: half(0), right: half(1), drawer: snap.drawer, pocket: pocketOf(snap) };
+  const desk = snap.placements.flatMap((p) => {
+    const sticker = stickers.get(p.stickerId);
+    return p.pageId === SURFACES.desk.id && sticker ? [{ ...p, sticker }] : [];
+  });
+  return { left: half(0), right: half(1), drawer: snap.drawer, pocket: pocketOf(snap), desk };
 }

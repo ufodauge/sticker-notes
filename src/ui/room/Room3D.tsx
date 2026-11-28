@@ -5,14 +5,17 @@ import {
   type PointerEvent,
   type WheelEvent,
 } from "react";
+import { SURFACES } from "../../core/surface.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
 import { Album } from "../album/Album.tsx";
+import { deskProbe } from "../album/carry.ts";
 import { pagePosition } from "../album/page-position.ts";
 import { Pocket } from "../album/Pocket.tsx";
-import { initialState, reducer } from "../app-state.ts";
+import { initialState, reducer, type AppAction } from "../app-state.ts";
 import common from "../common.module.css";
 import { finishLeaving, imageDrop, openCreate, pocketOf } from "../desk-actions.ts";
+import { putInDrawer } from "../drawer.ts";
 import { feedback } from "../feedback.ts";
 import { debugText, t } from "../messages.ts";
 import { Overlays } from "../Overlays.tsx";
@@ -72,6 +75,24 @@ type Props = {
 const DEBUG_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1";
 
 const clockHour = () => daylight.get().minutes / 60;
+
+// a sticker of the album's, from its ID (in the drawer too)
+const stickerOf = (id: string) => {
+  const s = stickerStore.getSnapshot();
+  return s.status === "ready"
+    ? [...s.stickers, ...s.drawer].find((x) => x.id === id)?.sticker
+    : undefined;
+};
+
+// a sticker on the desk slid to a place: saved, and pressed down there
+const slidOnDesk = (placementId: string, at: { readonly u: number; readonly v: number }) => {
+  const s = stickerStore.getSnapshot();
+  const stickerId =
+    s.status === "ready" ? s.placements.find((p) => p.id === placementId)?.stickerId : undefined;
+  void stickerStore
+    .update(placementId, { x: at.u, y: at.v, front: true })
+    .then(() => stickerId && feedback.landed(stickerId, "pressed", null));
+};
 
 // the hour and the month now, a clear sky
 const startingControls = (): Controls => ({
@@ -147,6 +168,8 @@ export function Room3D({ steady, onTooSlow }: Props) {
       onPocket: () => {
         if (holds("pocket")) dispatch({ type: "open", overlay: { kind: "pocket" } });
       },
+      onDeskSticker: (placementId) => dispatch({ type: "select", placementId }),
+      onDeskMoved: slidOnDesk,
     });
     room.current = r;
     r.setTime(latest.current.hour, latest.current.month);
@@ -160,6 +183,16 @@ export function Room3D({ steady, onTooSlow }: Props) {
     const stopStore = stickerStore.subscribe(show);
     const stopTurn = pagePosition.subscribe(show);
     show();
+    // what lands (feedback): the room shows it as a flight or a settling
+    const seen = { nonce: feedback.get().highlight?.nonce ?? 0 };
+    const stopFeedback = feedback.subscribe(() => {
+      const h = feedback.get().highlight;
+      if (!h || h.nonce === seen.nonce) return;
+      seen.nonce = h.nonce;
+      r.landed(h.effect, h.stickerId, stickerOf(h.stickerId));
+    });
+    // a sticker carried over the desk's top is stuck where it is let go
+    const stopProbe = deskProbe.set(r.deskPoint);
     // the light follows the clock (unless the hour was set by hand)
     const stopClock = daylight.subscribe(() => {
       if (!latest.current.byHand) r.setTime(clockHour(), latest.current.month);
@@ -167,7 +200,14 @@ export function Room3D({ steady, onTooSlow }: Props) {
     // for tests: where the things are on the screen, to tap them
     if (DEBUG_BUILD)
       Object.assign(window, {
-        __room: { where: r.where, drawerOpen: r.drawerOpen, camera: r.camera, bench: r.bench },
+        __room: {
+          where: r.where,
+          drawerOpen: r.drawerOpen,
+          camera: r.camera,
+          bench: r.bench,
+          deskStickers: r.deskStickers,
+          flights: r.flights,
+        },
       });
     // for the tutorial's cues: the album and the pocket, while the desk is seen from afar
     const fromAfar = (thing: "album" | "pocket", size: number) => () => {
@@ -193,6 +233,8 @@ export function Room3D({ steady, onTooSlow }: Props) {
     return () => {
       clearTimeout(check);
       stopClock();
+      stopFeedback();
+      stopProbe();
       unanchor.forEach((f) => f());
       stopStore();
       stopTurn();
@@ -271,6 +313,22 @@ export function Room3D({ steady, onTooSlow }: Props) {
   }
   const ready = snap.status === "ready" ? snap : null;
   const stickers = ready?.stickers ?? [];
+  // a sticker stuck on the desk, selected: its bar shows from afar too (the album has none there)
+  const deskOf = (placementId: string | null) =>
+    ready?.placements.find((p) => p.id === placementId && p.pageId === SURFACES.desk.id);
+  const deskSelected = deskOf(app.selected)?.id ?? null;
+  // thrown away from the desk: it hops into the drawer, then goes in
+  const overlayDispatch = (a: AppAction) => {
+    dispatch(a);
+    if (a.type !== "leave" || !deskOf(a.placementId)) return;
+    room.current?.discard(a.placementId, () => {
+      dispatch({ type: "left" });
+      void putInDrawer(a.stickerId);
+    });
+  };
+  const liftSelected = (el: HTMLDivElement | null) => {
+    room.current?.setSelected(el ? deskSelected : null);
+  };
 
   return (
     <div
@@ -278,6 +336,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
       data-room-zoom={zoom}
       data-room-ready={ready && shown ? "" : undefined}
       data-dropping={dropping || undefined}
+      ref={liftSelected}
       {...imageDrop(setDropping, (file) => openCreate(dispatch, stickers, { file }))}
     >
       <div key={light ? "light" : "full"} ref={mount} className={styles.stage} />
@@ -390,7 +449,12 @@ export function Room3D({ steady, onTooSlow }: Props) {
           </details>
         )}
       </div>
-      <Overlays ready={ready} app={app} dispatch={dispatch} actions={zoom === "close"} />
+      <Overlays
+        ready={ready}
+        app={app}
+        dispatch={overlayDispatch}
+        actions={zoom === "close" || (zoom === "desk" && deskSelected !== null)}
+      />
     </div>
   );
 }
