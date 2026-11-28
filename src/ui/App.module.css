@@ -5,77 +5,23 @@
   display: grid;
   /* minmax(0, …): the album must not grow to its scroll width (it scrolls inside instead) */
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 
-/* The toolbar lies on the desk too: no bar of its own, its buttons pixel-art stickers. */
-.toolbar {
-  position: relative;
-  z-index: 100004;
-  grid-row: 1;
-  grid-column: 1;
-  align-self: start;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 2px;
-  padding: max(var(--space-2), env(safe-area-inset-top))
-    max(var(--space-2), env(safe-area-inset-right)) 0 var(--space-2);
-  pointer-events: none;
-}
-
-.toolbar > * {
-  pointer-events: auto;
-}
-
-/* the desk runs under the toolbar */
+/* the desk fills the screen; the toolbar lies over it (Toolbar.module.css) */
 .main {
   position: relative;
   isolation: isolate;
   overflow: hidden;
   container-type: size;
-  grid-row: 1 / -1;
+  grid-row: 1;
   grid-column: 1;
   min-block-size: 0;
   min-inline-size: 0;
 }
 
-.menu {
-  position: relative;
-}
-
-/* a sticker just came: the create button beats, to make one back (give-back.ts) */
-@media (prefers-reduced-motion: no-preference) {
-  .menu[data-beat] {
-    animation: beat 1.3s ease-out infinite;
-  }
-}
-
-@keyframes beat {
-  0% {
-    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.95);
-  }
-  100% {
-    box-shadow: 0 0 0 14px rgb(255 255 255 / 0);
-  }
-}
-
-.menu[data-beat] {
-  border-radius: 999px;
-}
-
 .error {
   padding: var(--space-6);
-}
-
-@container (max-width: 640px) {
-  /* on a phone the toolbar lies along the bottom of the desk */
-  .toolbar {
-    grid-row: 1 / -1;
-    align-self: end;
-    padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right))
-      max(var(--space-1), env(safe-area-inset-bottom)) var(--space-2);
-  }
 }
 
 .main[data-dropping] {

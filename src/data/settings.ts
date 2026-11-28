@@ -22,6 +22,8 @@ export const SETTINGS = {
   materialsSeen: v.array(v.picklist(MATERIAL_KINDS)),
   // how far the first time through has got
   tutorial: TutorialSchema,
+  // the room (the 3D desk) was found too slow here, even drawn lighter: the flat desk from then on
+  flatDesk: v.boolean(),
 };
 
 export type SettingKey = keyof typeof SETTINGS;

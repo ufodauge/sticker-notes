@@ -1,8 +1,17 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { receive, receiveToPocket } from "./helpers.ts";
+import { readFileSync } from "node:fs";
+import {
+  edgeOf,
+  fragmentOf,
+  placementsPerPage,
+  pocketButton,
+  receive,
+  receiveToPocket,
+  turnPage,
+} from "./helpers.ts";
 
-// The three-dimensional desk (debug builds, `?room`): its album, drawer and pocket are the real
+// The three-dimensional desk (`/`; the tests ask for it with `?room`): its album, drawer and pocket are the real
 // ones. Things in the scene are tapped where the scene says they are on the screen.
 
 const SLIME = "X @sticker_fan2026";
@@ -147,4 +156,179 @@ test("the album, tapped, is come close to and worked on; a tap beside it goes ba
     .toBe(true);
   await tap(page, "drawer-inside");
   await expect(page.getByRole("button", { name: `${SLIME} を取り出す` })).toBeVisible();
+});
+
+const createButton = (page: Page) =>
+  page.getByRole("navigation").getByRole("button", { name: "画像からステッカーを作る" });
+
+test("the toolbar lies on the desk: a sticker made goes onto the album's open spread", async ({
+  page,
+}) => {
+  await openRoom(page);
+  await createButton(page).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: readFileSync("test/fixtures/sample.png"),
+  });
+  await expect(page.getByRole("img", { name: "作成中のステッカー" })).toBeVisible();
+  await page.getByRole("button", { name: "シール帳に貼る" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => placementsPerPage(page)).toEqual([1]);
+  // on the album: come close, it is there
+  await tap(page, "album");
+  await expect(page.locator('[data-room-zoom="close"]')).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "シール", exact: true })).toBeVisible();
+});
+
+test("the toolbar on the desk opens the print dialog and the menu", async ({ page }) => {
+  await receiveToPocket(page, "slime");
+  await openRoom(page);
+  await page.getByRole("button", { name: "印刷", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "印刷" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "メニュー" })).toBeVisible();
+});
+
+test("a sticker received by link on the desk: the note, the beat, and it is in the pocket", async ({
+  page,
+}) => {
+  await openRoom(page);
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragmentOf("slime"));
+  await expect(page.getByRole("status").filter({ hasText: "から" })).toHaveText(
+    "@sticker_fan2026 から",
+  );
+  await expect(createButton(page)).toHaveAttribute("data-beat", "true");
+  await tap(page, "pocket");
+  await expect(page.getByRole("dialog", { name: "ポケット" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `${SLIME} を手に取る` })).toBeVisible();
+});
+
+test.describe("the first visit on the desk", () => {
+  // as a new visitor meets it (the other tests skip it)
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+          localStorage: [{ name: "sticker-notes:light-room", value: "1" }],
+        },
+      ],
+    },
+  });
+
+  const caption = (page: Page) => page.locator("[data-tutorial]");
+  const cue = (page: Page) => page.locator('[data-tutorial] [data-mark="ring"]');
+
+  // the cue's ring lies over a thing of the scene
+  async function ringOver(page: Page, thing: Thing): Promise<void> {
+    await expect(cue(page)).toBeVisible();
+    await expect
+      .poll(async () => {
+        const at = await where(page, thing);
+        const box = await cue(page).locator("span").first().boundingBox();
+        if (!at || !box) return Infinity;
+        return Math.hypot(box.x + box.width / 2 - at.x, box.y + box.height / 2 - at.y);
+      })
+      .toBeLessThan(8);
+  }
+
+  test("the album beats from afar; close over it, the samples are peeled and the page turned; made, a friend's comes to the pocket", async ({
+    page,
+  }) => {
+    // the whole first visit, with a 3D scene drawn all along
+    test.setTimeout(90_000);
+    await page.goto("/?room");
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:peel");
+    // seen from afar: the album is what to come close to
+    await ringOver(page, "album");
+    await tap(page, "album");
+    await expect(page.locator('[data-room-zoom="close"]')).toHaveCount(1, { timeout: 10_000 });
+    // close over it: a sample's edge curls up, as on the 2D desk
+    await expect(page.locator("[data-teased]")).toHaveCount(1);
+    const sample = page
+      .locator("[data-facing]")
+      .getByRole("button", { name: "X @sticker_notes" })
+      .first();
+    const from = await edgeOf(sample);
+    const book = await page.locator("[data-open] [data-facing]").first().boundingBox();
+    if (!book) throw new Error("no page");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(from.x - 20, from.y - 30, { steps: 6 });
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:place");
+    // put down elsewhere on the page
+    await page.mouse.move(book.x + book.width * 0.5, book.y + book.height * 0.8, { steps: 8 });
+    await page.mouse.up();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:turn");
+    await turnPage(page, 1);
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:create");
+    // the create button on the toolbar beats
+    await expect(cue(page)).toBeVisible();
+    await createButton(page).click();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:making");
+    await page.locator('input[type="file"]').setInputFiles("test/fixtures/sample.png");
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:pocket");
+    // close over the album, the 2D pocket lies at the corner with the friend's in it
+    await expect(pocketButton(page)).toHaveAccessibleName("ポケット(1枚)");
+    // from afar, the pocket on the desk beats
+    await page.mouse.click(8, 8);
+    await expect(page.locator('[data-room-zoom="desk"]')).toHaveCount(1, { timeout: 10_000 });
+    await ringOver(page, "pocket");
+    await tap(page, "pocket");
+    await page.getByRole("button", { name: "シール を手に取る", exact: true }).click();
+    await page.getByRole("button", { name: "はがしてページに貼る" }).click();
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
+  });
+});
+
+test.describe("which desk", () => {
+  // as a visitor comes (the other tests ask for the flat desk); the tutorial left out
+  test.use({
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${process.env.E2E_PORT ?? 4173}`,
+          localStorage: [
+            { name: "sticker-notes:skip-tutorial", value: "1" },
+            { name: "sticker-notes:light-room", value: "1" },
+          ],
+        },
+      ],
+    },
+  });
+
+  test("the album lies on the 3D desk", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("canvas[data-engine]")).toBeVisible();
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(1);
+    await expect(createButton(page)).toBeVisible();
+  });
+
+  test("a browser that cannot draw in 3D has the flat desk", async ({ page }) => {
+    await page.addInitScript(() => {
+      const plain = HTMLCanvasElement.prototype.getContext;
+      Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+        value: function (this: HTMLCanvasElement, kind: string, ...rest: unknown[]) {
+          return kind.startsWith("webgl") ? null : Reflect.apply(plain, this, [kind, ...rest]);
+        },
+      });
+    });
+    await page.goto("/");
+    await expect(page.locator("[data-desk-view]")).toHaveCount(1);
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(0);
+    await expect(createButton(page)).toBeVisible();
+  });
+
+  test("`?flat` asks for the flat desk", async ({ page }) => {
+    await page.goto("/?flat");
+    await expect(page.locator("[data-desk-view]")).toHaveCount(1);
+    await expect(page.locator("[data-room-zoom]")).toHaveCount(0);
+  });
 });

@@ -53,3 +53,15 @@ export async function enterFullscreen(el: Element): Promise<void> {
 export function appBaseUrl(): string {
   return new URL(import.meta.env.BASE_URL, window.location.origin).href;
 }
+
+// whether the browser can draw in 3D at all (the room); the context made to ask is let go at once
+export function hasWebGL(): boolean {
+  try {
+    const canvas = document.createElement("canvas");
+    const gl = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    return gl !== null;
+  } catch {
+    return false;
+  }
+}

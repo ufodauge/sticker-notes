@@ -5,33 +5,36 @@ import {
   type PointerEvent,
   type WheelEvent,
 } from "react";
-import { sortedPages } from "../../core/album.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
-import { ActionBar } from "../ActionBar.tsx";
+import { testFlag } from "../../data/test-flags.ts";
 import { Album } from "../album/Album.tsx";
-import { CarryLayer } from "../album/CarryLayer.tsx";
-import { DrawerDialog } from "../album/DrawerDialog.tsx";
 import { pagePosition } from "../album/page-position.ts";
-import { PocketDialog } from "../album/PocketDialog.tsx";
+import { Pocket } from "../album/Pocket.tsx";
 import { initialState, reducer } from "../app-state.ts";
 import common from "../common.module.css";
-import { BackDialog } from "../dialogs/back/BackDialog.tsx";
-import { PeopleDialog } from "../dialogs/people/PeopleDialog.tsx";
-import { QrDialog } from "../dialogs/QrDialog.tsx";
-import { putInDrawer } from "../drawer.ts";
+import { finishLeaving, imageDrop, openCreate, pocketOf } from "../desk-actions.ts";
 import { feedback } from "../feedback.ts";
-import { debugText } from "../messages.ts";
-import { contentOf, pocketOf } from "./room-content.ts";
+import { debugText, t } from "../messages.ts";
+import { Overlays } from "../Overlays.tsx";
+import { daylight } from "../scene/clock.ts";
+import { Toolbar } from "../Toolbar.tsx";
+import { anchors } from "../tutorial/anchors.ts";
+import { contentOf } from "./room-content.ts";
 import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scene.ts";
 import styles from "./Room3D.module.css";
 
-// Debug builds only (`?room`): the three-dimensional desk, to try the idea before deciding on it.
-// The album on it is the real one: its open spread is painted on the 3D pages; tapped, the camera
-// comes down over it and the 2D album is laid over it to work on (peel, stick, turn), until a tap
-// beside it (or a pinch) goes back to the desk. The drawer and the pocket on the desk are the
-// real ones too.
-// A weak device is warned (and drawn lighter): from what the browser says of it, and from how
-// fast it actually draws.
+// The three-dimensional desk: the album's desk (`/`, unless the device cannot draw it well:
+// desk-choice.ts; `?room` asks for it outright). The album on it is the real one: its open spread
+// is painted on the 3D pages; tapped, the camera comes down over it and the 2D album is laid over
+// it to work on (peel, stick, turn), until a tap beside it (or a pinch) goes back to the desk. The
+// drawer and the pocket on the desk are the real ones too, and so are the toolbar and all that
+// lies over the desk (the dialogs, the notes, the stamp, the tutorial: Toolbar and Overlays, shared
+// with the 2D desk).
+// A weak device is drawn lighter: from what the browser says of it, and from how fast it actually
+// draws; drawn too slowly even so, the flat desk takes over (`onTooSlow`). Asked for outright
+// (`steady`), the room stays, and says it may be heavy instead, with a way to draw it lighter.
+// The light follows the device's clock; debug builds also have controls for the hour, the month,
+// the weather and moving things about.
 
 type Nav = Navigator & { readonly deviceMemory?: number };
 
@@ -43,14 +46,41 @@ const weakByHints = (): boolean => {
 
 const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];
 
+// drawn lighter from the start: a weak device, or the tests (the scenes they draw in parallel,
+// without a GPU, would take the time other tests measure)
+const startsLight = (): boolean => weakByHints() || (DEBUG_BUILD && testFlag("light-room"));
+
 type Controls = {
   readonly hour: number;
   readonly month: number;
   readonly weather: Weather;
   readonly editing: boolean;
-  readonly light: boolean;
-  readonly slow: boolean;
+  // the hour set by hand (debug): the clock no longer moves it
+  readonly byHand: boolean;
 };
+
+type Props = {
+  // asked for outright (`?room`): it stays however slowly it draws
+  readonly steady: boolean;
+  // drawn too slowly even lighter: the flat desk instead
+  readonly onTooSlow: () => void;
+};
+
+// debug builds: the controls, and where things are for the tests (the build flag is written out
+// here, not taken from debug-build.ts: this module is its own chunk, loaded by a dynamic import,
+// and only a flag written out here is folded for it, so a production build leaves them out)
+const DEBUG_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1";
+
+const clockHour = () => daylight.get().minutes / 60;
+
+// the hour and the month now, a clear sky
+const startingControls = (): Controls => ({
+  hour: clockHour(),
+  month: new Date().getMonth() + 1,
+  weather: "clear",
+  editing: false,
+  byHand: false,
+});
 
 // seen from where: the whole desk, on the way down to the album, close over it, on the way back
 type Zoom = "desk" | "going" | "close" | "leaving";
@@ -80,17 +110,20 @@ const spanOf = (p: Pinch["points"]): number => {
   return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 };
 
-export function Room3D() {
+export function Room3D({ steady, onTooSlow }: Props) {
   const room = useRef<Room | null>(null);
   const pinch = useRef<Pinch>({ points: new Map(), start: 0 });
-  const [c, set] = useReducer((s: Controls, next: Partial<Controls>) => ({ ...s, ...next }), {
-    hour: 10,
-    month: 5,
-    weather: "clear",
-    editing: false,
-    light: weakByHints(),
-    slow: false,
-  });
+  const [c, set] = useReducer(
+    (s: Controls, next: Partial<Controls>) => ({ ...s, ...next }),
+    null,
+    startingControls,
+  );
+  // drawn lighter (no shadows, fewer pixels); seen to draw slowly. Kept apart from the controls:
+  // the scene is rebuilt only when `light` changes (with the controls in one object, the scene
+  // was rebuilt every time it was found slow, and found slow again, over and over)
+  const flag = (_: boolean, next: boolean) => next;
+  const [light, setLight] = useReducer(flag, false, startsLight);
+  const [slow, setSlow] = useReducer(flag, false);
   // what the controls were last set to, for a scene rebuilt (lighter) to start from
   const latest = useRef(c);
   const [zoom, setZoom] = useReducer((_: Zoom, next: Zoom) => next, "desk");
@@ -99,12 +132,13 @@ export function Room3D() {
   const [app, dispatch] = useReducer(reducer, initialState);
   const snap = useSyncExternalStore(stickerStore.subscribe, stickerStore.getSnapshot);
   const { highlight } = useSyncExternalStore(feedback.subscribe, feedback.get);
+  const [dropping, setDropping] = useReducer((_: boolean, next: boolean) => next, false);
 
   // the scene lives as long as its box; rebuilt lighter if asked
   const mount = (host: HTMLDivElement | null) => {
     if (!host) return undefined;
     const r = createRoom(host, {
-      light: c.light,
+      light,
       onAlbum: () => setZoom("going"),
       onReady: reveal,
       onDrawer: () => {
@@ -126,16 +160,40 @@ export function Room3D() {
     const stopStore = stickerStore.subscribe(show);
     const stopTurn = pagePosition.subscribe(show);
     show();
-    // for tests: where the things are on the screen, to tap them
-    Object.assign(window, {
-      __room: { where: r.where, drawerOpen: r.drawerOpen, camera: r.camera, bench: r.bench },
+    // the light follows the clock (unless the hour was set by hand)
+    const stopClock = daylight.subscribe(() => {
+      if (!latest.current.byHand) r.setTime(clockHour(), latest.current.month);
     });
-    // drawn too slowly over its first seconds: a weak device after all
+    // for tests: where the things are on the screen, to tap them
+    if (DEBUG_BUILD)
+      Object.assign(window, {
+        __room: { where: r.where, drawerOpen: r.drawerOpen, camera: r.camera, bench: r.bench },
+      });
+    // for the tutorial's cues: the album and the pocket, while the desk is seen from afar
+    const fromAfar = (thing: "album" | "pocket", size: number) => () => {
+      const at = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      const p = at ? r.where(thing) : null;
+      return p ? new DOMRect(p.x - size / 2, p.y - size / 2, size, size) : null;
+    };
+    const unanchor = [
+      anchors.set("album", fromAfar("album", 96)),
+      anchors.set("pocket", fromAfar("pocket", 64)),
+    ];
+    // drawn too slowly over its first seconds: a weak device after all. Drawn lighter then (the
+    // scene is built again, and measured again); too slow even so, the flat desk
     const check = setTimeout(() => {
-      if (r.fps() < 30) set({ slow: true });
+      const fps = r.fps();
+      // not while close over the album (the scene built again would be back at the desk)
+      const afar = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      if (fps >= 30 || !afar) return;
+      if (steady) setSlow(true);
+      else if (!light) setLight(true);
+      else if (fps < 20) onTooSlow();
     }, 3000);
     return () => {
       clearTimeout(check);
+      stopClock();
+      unanchor.forEach((f) => f());
       stopStore();
       stopTurn();
       Reflect.deleteProperty(window, "__room");
@@ -200,38 +258,29 @@ export function Room3D() {
   };
 
   const change = (next: Partial<Controls>) => {
-    const s = { ...c, ...next };
+    const s = { ...c, ...next, byHand: c.byHand || next.hour !== undefined };
     latest.current = s;
-    set(next);
+    set(s);
     room.current?.setTime(s.hour, s.month);
     room.current?.setWeather(s.weather);
     room.current?.setEditing(s.editing);
   };
 
+  if (snap.status === "error") {
+    return <p className={`${common.warn} ${styles.error}`}>{t.app.storageUnavailable}</p>;
+  }
   const ready = snap.status === "ready" ? snap : null;
   const stickers = ready?.stickers ?? [];
-  const overlay = app.overlay;
-  const opened = app.opened;
-  const close = () => dispatch({ type: "close", opened });
-  const selectedPlacement = ready?.placements.find((p) => p.id === app.selected);
-  const selectedSticker = stickers.find((s) => s.id === selectedPlacement?.stickerId);
-  const qrSticker =
-    overlay.kind === "qr" ? stickers.find((s) => s.id === overlay.stickerId) : undefined;
-  const backSticker =
-    overlay.kind === "back" ? stickers.find((s) => s.id === overlay.stickerId) : undefined;
-  const onLeft = () => {
-    const leaving = app.leaving;
-    dispatch({ type: "left" });
-    if (leaving) void putInDrawer(leaving.stickerId);
-  };
 
   return (
     <div
       className={styles.page}
       data-room-zoom={zoom}
       data-room-ready={ready && shown ? "" : undefined}
+      data-dropping={dropping || undefined}
+      {...imageDrop(setDropping, (file) => openCreate(dispatch, stickers, { file }))}
     >
-      <div key={c.light ? "light" : "full"} ref={mount} className={styles.stage} />
+      <div key={light ? "light" : "full"} ref={mount} className={styles.stage} />
       {ready && zoom !== "desk" && (
         <div
           ref={lay}
@@ -254,120 +303,94 @@ export function Room3D() {
               highlight={highlight}
               leaving={app.leaving?.placementId ?? null}
               onSelect={(placementId) => dispatch({ type: "select", placementId })}
-              onLeft={onLeft}
+              onLeft={() => finishLeaving(app, dispatch)}
             />
           </div>
-        </div>
-      )}
-      {(c.slow || weakByHints()) && zoom === "desk" && (
-        <p className={styles.warn} role="status">
-          {debugText.room.weak}
-          {!c.light && (
-            <button type="button" className={common.button} onClick={() => set({ light: true })}>
-              {debugText.room.lighter}
-            </button>
+          {/* close over the album the 3D pocket is out of sight: the 2D one lies at the corner,
+              to pull a sticker from straight onto the page (as on the 2D desk) */}
+          {stickers.length > 0 && (
+            <Pocket
+              stickers={pocketOf(ready)}
+              highlight={highlight}
+              onOpen={() => dispatch({ type: "open", overlay: { kind: "pocket" } })}
+            />
           )}
-        </p>
-      )}
-      {/* folded away by default, so the desk's front (the drawer) can be seen on a small screen */}
-      <details className={styles.panel} hidden={zoom !== "desk"}>
-        <summary className={styles.summary}>{debugText.room.controls}</summary>
-        <div className={styles.controls}>
-          <label className={styles.field}>
-            <span>{debugText.room.hour(c.hour)}</span>
-            <input
-              type="range"
-              min={0}
-              max={24}
-              step={0.25}
-              value={c.hour}
-              onChange={(e) => change({ hour: Number(e.currentTarget.value) })}
-            />
-          </label>
-          <label className={styles.field}>
-            <span>{debugText.room.month(c.month)}</span>
-            <input
-              type="range"
-              min={1}
-              max={12}
-              step={1}
-              value={c.month}
-              onChange={(e) => change({ month: Number(e.currentTarget.value) })}
-            />
-          </label>
-          <div className={common.row} role="radiogroup" aria-label={debugText.room.weather}>
-            {WEATHERS.map((w) => (
-              <button
-                key={w}
-                type="button"
-                role="radio"
-                aria-checked={c.weather === w}
-                className={common.button}
-                data-on={c.weather === w || undefined}
-                onClick={() => change({ weather: w })}
-              >
-                {debugText.room.weathers[w]}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            className={common.button}
-            aria-pressed={c.editing}
-            data-on={c.editing || undefined}
-            onClick={() => change({ editing: !c.editing })}
-          >
-            {debugText.room.edit}
-          </button>
-          <p className={common.muted}>{debugText.room.hint}</p>
         </div>
-      </details>
-      {zoom === "close" && selectedPlacement && selectedSticker && !app.leaving && (
-        <ActionBar
-          key={selectedPlacement.id}
-          sticker={selectedSticker}
-          onQr={() =>
-            dispatch({ type: "open", overlay: { kind: "qr", stickerId: selectedSticker.id } })
-          }
-          onBack={() =>
-            dispatch({ type: "open", overlay: { kind: "back", stickerId: selectedSticker.id } })
-          }
-          onDiscard={() =>
-            dispatch({
-              type: "leave",
-              placementId: selectedPlacement.id,
-              stickerId: selectedSticker.id,
-            })
-          }
-        />
       )}
-      <CarryLayer />
-      {qrSticker && (
-        <QrDialog key={opened} initial={qrSticker} mine={[]} to={undefined} onClose={close} />
-      )}
-      {backSticker && (
-        <BackDialog
-          key={opened}
-          sticker={backSticker}
-          all={stickers}
-          onPerson={(focus) => dispatch({ type: "open", overlay: { kind: "people", focus } })}
-          onClose={close}
-        />
-      )}
-      {overlay.kind === "people" && (
-        <PeopleDialog key={opened} stickers={stickers} focus={overlay.focus} onClose={close} />
-      )}
-      {ready && overlay.kind === "drawer" && (
-        <DrawerDialog key={opened} stickers={ready.drawer} onClose={close} />
-      )}
-      {ready && overlay.kind === "pocket" && (
-        <PocketDialog
-          key={opened}
-          stickers={pocketOf(ready)}
-          pageIds={sortedPages(ready.pages).map((p) => p.id)}
-          onClose={close}
-        />
-      )}
+      <Toolbar
+        ready={ready}
+        onCreate={() => openCreate(dispatch, stickers)}
+        onOpen={(kind) => dispatch({ type: "open", overlay: { kind } })}
+      />
+      {/* the corner away from the toolbar: the warning and the controls (folded away by default,
+          so the desk's front, the drawer, can be seen on a small screen) */}
+      <div className={styles.corner} hidden={zoom !== "desk"}>
+        {steady && (slow || weakByHints()) && (
+          <p className={styles.warn} role="status">
+            {t.room.weak}
+            {!light && (
+              <button type="button" className={common.button} onClick={() => setLight(true)}>
+                {t.room.lighter}
+              </button>
+            )}
+          </p>
+        )}
+        {DEBUG_BUILD && (
+          <details className={styles.panel}>
+            <summary className={styles.summary}>{debugText.room.controls}</summary>
+            <div className={styles.controls}>
+              <label className={styles.field}>
+                <span>{debugText.room.hour(c.hour)}</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={24}
+                  step={0.25}
+                  value={c.hour}
+                  onChange={(e) => change({ hour: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <label className={styles.field}>
+                <span>{debugText.room.month(c.month)}</span>
+                <input
+                  type="range"
+                  min={1}
+                  max={12}
+                  step={1}
+                  value={c.month}
+                  onChange={(e) => change({ month: Number(e.currentTarget.value) })}
+                />
+              </label>
+              <div className={common.row} role="radiogroup" aria-label={debugText.room.weather}>
+                {WEATHERS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    role="radio"
+                    aria-checked={c.weather === w}
+                    className={common.button}
+                    data-on={c.weather === w || undefined}
+                    onClick={() => change({ weather: w })}
+                  >
+                    {debugText.room.weathers[w]}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                className={common.button}
+                aria-pressed={c.editing}
+                data-on={c.editing || undefined}
+                onClick={() => change({ editing: !c.editing })}
+              >
+                {debugText.room.edit}
+              </button>
+              <p className={common.muted}>{debugText.room.hint}</p>
+            </div>
+          </details>
+        )}
+      </div>
+      <Overlays ready={ready} app={app} dispatch={dispatch} actions={zoom === "close"} />
     </div>
   );
 }
