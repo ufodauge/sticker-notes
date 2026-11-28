@@ -1,5 +1,13 @@
 {
   "files": {
-    "plant": "plant.glb"
+    "desk": "desk.glb",
+    "laptop": "laptop.glb",
+    "lamp": "lamp.glb",
+    "plant": "plant.glb",
+    "book-stand": "book-stand.glb",
+    "window-frame": "window-frame.glb",
+    "desk-wood": "textures/desk-wood.png",
+    "floor-wood": "textures/floor-wood.png",
+    "wall": "textures/wall.png"
   }
 }
