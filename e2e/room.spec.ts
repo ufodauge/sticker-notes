@@ -1,6 +1,7 @@
 /// <reference lib="dom" />
 import { expect, test, type Page } from "@playwright/test";
-import { receive, receiveToPocket } from "./helpers.ts";
+import { readFileSync } from "node:fs";
+import { fragmentOf, placementsPerPage, receive, receiveToPocket } from "./helpers.ts";
 
 // The three-dimensional desk (debug builds, `?room`): its album, drawer and pocket are the real
 // ones. Things in the scene are tapped where the scene says they are on the screen.
@@ -91,4 +92,54 @@ test("the album, tapped, is come close to and worked on; a tap beside it goes ba
     .toBe(true);
   await tap(page, "drawer-inside");
   await expect(page.getByRole("button", { name: `${SLIME} を取り出す` })).toBeVisible();
+});
+
+const createButton = (page: Page) =>
+  page.getByRole("navigation").getByRole("button", { name: "画像からステッカーを作る" });
+
+test("the toolbar lies on the desk: a sticker made goes onto the album's open spread", async ({
+  page,
+}) => {
+  await openRoom(page);
+  await createButton(page).click();
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "sample.png",
+    mimeType: "image/png",
+    buffer: readFileSync("test/fixtures/sample.png"),
+  });
+  await expect(page.getByRole("img", { name: "作成中のステッカー" })).toBeVisible();
+  await page.getByRole("button", { name: "シール帳に貼る" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => placementsPerPage(page)).toEqual([1]);
+  // on the album: come close, it is there
+  await tap(page, "album");
+  await expect(page.locator('[data-room-zoom="close"]')).toHaveCount(1, { timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "シール", exact: true })).toBeVisible();
+});
+
+test("the toolbar on the desk opens the print dialog and the menu", async ({ page }) => {
+  await receiveToPocket(page, "slime");
+  await openRoom(page);
+  await page.getByRole("button", { name: "印刷", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "印刷" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "メニュー", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "メニュー" })).toBeVisible();
+});
+
+test("a sticker received by link on the desk: the note, the beat, and it is in the pocket", async ({
+  page,
+}) => {
+  await openRoom(page);
+  await page.evaluate((hash) => {
+    location.hash = hash;
+  }, fragmentOf("slime"));
+  await expect(page.getByRole("status").filter({ hasText: "から" })).toHaveText(
+    "@sticker_fan2026 から",
+  );
+  await expect(createButton(page)).toHaveAttribute("data-beat", "true");
+  await tap(page, "pocket");
+  await expect(page.getByRole("dialog", { name: "ポケット" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `${SLIME} を手に取る` })).toBeVisible();
 });

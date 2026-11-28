@@ -1,8 +1,19 @@
+/* the screen: the container the toolbar lies in (along the top, or the bottom on a phone) */
 .page {
   position: fixed;
   inset: 0;
+  container-type: size;
   background: #2b2420;
   color: var(--ink);
+}
+
+.page[data-dropping] {
+  outline: 2px dashed var(--ink);
+  outline-offset: -8px;
+}
+
+.error {
+  padding: var(--space-6);
 }
 
 .stage {
@@ -15,20 +26,27 @@
   display: block;
 }
 
-/* the controls: a strip of paper laid at the foot, folded to its label until opened */
-.panel {
+/* the warning and the controls: the top left corner, clear of the toolbar */
+.corner {
   position: absolute;
+  inset-block-start: max(var(--space-2), env(safe-area-inset-top));
   inset-inline-start: var(--space-2);
-  inset-block-end: max(var(--space-2), env(safe-area-inset-bottom));
-  max-inline-size: calc(100% - 2 * var(--space-2));
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  max-inline-size: min(30rem, calc(100% - 2 * var(--space-2)));
+}
+
+.corner[hidden] {
+  display: none;
+}
+
+/* the controls: a strip of paper, folded to its label until opened */
+.panel {
   padding: var(--space-2) var(--space-3);
   border-radius: 3px;
   background: var(--paper);
   box-shadow: var(--paper-shadow);
-}
-
-.panel[open] {
-  inset-inline-end: var(--space-2);
 }
 
 .summary {
@@ -57,11 +75,8 @@
   outline: 1px solid var(--ink);
 }
 
-/* a weak device: a sticky note at the top */
+/* a weak device: a sticky note */
 .warn {
-  position: absolute;
-  inset-block-start: var(--space-2);
-  inset-inline: var(--space-2);
   display: flex;
   flex-wrap: wrap;
   align-items: center;

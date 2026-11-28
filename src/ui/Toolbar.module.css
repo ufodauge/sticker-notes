@@ -1,0 +1,53 @@
+/* The toolbar lies on the desk too: no bar of its own, its buttons pixel-art stickers. It lies
+   over the desk along the top of the screen (the nearest container: the app's shell or the 3D
+   desk's page), along the bottom on a phone. */
+.toolbar {
+  position: absolute;
+  z-index: 100004;
+  inset-block-start: 0;
+  inset-inline: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  padding: max(var(--space-2), env(safe-area-inset-top))
+    max(var(--space-2), env(safe-area-inset-right)) 0 var(--space-2);
+  pointer-events: none;
+}
+
+.toolbar > * {
+  pointer-events: auto;
+}
+
+.beater {
+  position: relative;
+}
+
+/* a sticker just came: the create button beats, to make one back (give-back.ts) */
+@media (prefers-reduced-motion: no-preference) {
+  .beater[data-beat] {
+    animation: beat 1.3s ease-out infinite;
+  }
+}
+
+@keyframes beat {
+  0% {
+    box-shadow: 0 0 0 0 rgb(255 255 255 / 0.95);
+  }
+  100% {
+    box-shadow: 0 0 0 14px rgb(255 255 255 / 0);
+  }
+}
+
+.beater[data-beat] {
+  border-radius: 999px;
+}
+
+@container (max-width: 640px) {
+  /* on a phone the toolbar lies along the bottom of the desk */
+  .toolbar {
+    inset-block: auto 0;
+    padding: var(--space-1) max(var(--space-2), env(safe-area-inset-right))
+      max(var(--space-1), env(safe-area-inset-bottom)) var(--space-2);
+  }
+}
