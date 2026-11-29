@@ -1,6 +1,7 @@
 import { MATERIAL_KINDS, MATERIALS, type MaterialKind } from "../../../core/material.ts";
 import { peopleOf } from "../../../core/people.ts";
-import { settings, stickerStore } from "../../../data/sticker-store.ts";
+import { settings } from "../../../data/settings.ts";
+import { stickerStore } from "../../../data/sticker-store.ts";
 import { debug } from "../../debug.ts";
 import { createStore } from "../../store.ts";
 

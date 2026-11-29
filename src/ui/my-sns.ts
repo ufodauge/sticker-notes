@@ -6,7 +6,7 @@ import {
   type SnsKind,
   type SnsOrNone,
 } from "../core/sns.ts";
-import { settings } from "../data/sticker-store.ts";
+import { settings } from "../data/settings.ts";
 import { createStore } from "./store.ts";
 
 // The maker's SNS: one setting for all of one's own stickers, put in when a QR is made (the

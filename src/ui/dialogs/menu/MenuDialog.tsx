@@ -34,7 +34,8 @@ import {
   type PersistState,
 } from "../../../data/platform.ts";
 import { installPrompt } from "../../../data/install.ts";
-import { settings, stickerStore } from "../../../data/sticker-store.ts";
+import { settings } from "../../../data/settings.ts";
+import { stickerStore } from "../../../data/sticker-store.ts";
 import common from "../../common.module.css";
 import { Dialog } from "../../Dialog.tsx";
 import { t } from "../../messages.ts";

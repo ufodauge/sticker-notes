@@ -1,10 +1,11 @@
 /*
- * The scene's look: the desk, the book, the things on the desk, the light of the hour, and the
- * materials stickers are made of. Unlike the UI it is drawn as a scene (wood, cloth, daylight).
- * Every value here is used as is; change one and the scene follows.
+ * The scene's look: the desk, the book, and the materials stickers are made of. Unlike the UI it
+ * is drawn as a scene (wood, cloth, foil). Every value here is used as is; change one and the
+ * scene follows.
  *
- * Colours that light mixes in at varying strength are written as channels ("r g b"), used as
- * `rgb(var(--name) / alpha)`. How strong the light is at each hour is in src/core/daylight.ts.
+ * Colours mixed in at varying strength are written as channels ("r g b"), used as
+ * `rgb(var(--name) / alpha)`. The light of the hour, which the stickers' shine follows, is
+ * src/core/daylight.ts (the 3D room's own look is in src/ui/room/).
  */
 :root {
   /* the desk: wood, and the grain over it */
@@ -18,28 +19,8 @@
   --cover: #34475f;
   --desk-shadow: 40 20 0;
 
-  /* the light: how strong each part gets at its fullest (0..1) and its colour */
-  --sun-light: 255 246 222;
-  --sun-strength: 0.14;
-  /* the patch of sun through the window, crossed by the shadow of its frame; the rest of the room,
-     out of the sun, a little in shade (so the desk away from the window is not bare) */
-  --window-strength: 0.75;
-  --room-shade: 70 52 34;
-  --room-shade-strength: 0.2;
-  --lamp-light: 255 204 140;
-  --lamp-strength: 0.32;
-  --sunset: 255 168 98;
-  --sunset-strength: 0.3;
-  --night: 28 30 62;
-  --night-strength: 1.15;
-  --leaf-shadow: 24 36 26;
-  --leaf-strength: 0.3;
   /* the ink of the stamp pressed when someone new is met */
   --stamp-ink: 196 40 48;
-  /* where the desk lamp stands, as a point on the screen with the desk in the middle (it moves
-     with the desk: Room.module.css) */
-  --lamp-x: 24%;
-  --lamp-y: 20%;
 
   /* materials: the holo film's rainbow, and the two foils (dark, middle, light) */
   --holo-1: #ff4fb4;
