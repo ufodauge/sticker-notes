@@ -31,7 +31,7 @@ import { ALBUM_PAGE, paintAlbumPages, type RoomContent } from "./room-things.ts"
 // room is drawn only when something changed or moves (the loop's `invalidate`): still, it draws
 // nothing at all.
 
-export type { ScreenBox, Weather };
+export type { ScreenBox };
 
 export type RoomOptions = InputHooks & {
   // lighter drawing for a weak device: no shadows, fewer pixels

@@ -7,7 +7,8 @@
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
-export type Weather = "clear" | "cloudy" | "rain" | "snow";
+export const WEATHERS = ["clear", "cloudy", "rain", "snow"] as const;
+export type Weather = (typeof WEATHERS)[number];
 
 // a colour, sRGB, each 0..1
 type Rgb = readonly [number, number, number];

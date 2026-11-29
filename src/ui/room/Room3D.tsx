@@ -17,7 +17,7 @@ import { Overlays } from "../Overlays.tsx";
 import { daylight } from "../scene/clock.ts";
 import { anchors } from "../tutorial/anchors.ts";
 import { contentOf } from "./room-content.ts";
-import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scene.ts";
+import { createRoom, type Room, type ScreenBox } from "./room-scene.ts";
 import styles from "./Room3D.module.css";
 
 // The three-dimensional desk: the album's desk (`/`, unless the device cannot draw it well:
@@ -31,8 +31,8 @@ import styles from "./Room3D.module.css";
 // A weak device is drawn lighter: from what the browser says of it, and from how fast it actually
 // draws; drawn too slowly even so, the flat desk takes over (`onTooSlow`). Asked for outright
 // (`steady`), the room stays, and says it may be heavy instead, with a way to draw it lighter.
-// The light follows the device's clock; debug builds also have controls for the hour, the month,
-// the weather and moving things about.
+// The light follows the device's clock (scene/clock.ts: the debug menu sets another hour, month or
+// sky there); debug builds also have a control for moving things about.
 
 type Nav = Navigator & { readonly deviceMemory?: number };
 
@@ -42,20 +42,9 @@ const weakByHints = (): boolean => {
   return (n.deviceMemory !== undefined && n.deviceMemory < 4) || (n.hardwareConcurrency ?? 8) <= 4;
 };
 
-const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];
-
 // drawn lighter from the start: a weak device, or the tests (the scenes they draw in parallel,
 // without a GPU, would take the time other tests measure)
 const startsLight = (): boolean => weakByHints() || (__DEBUG__ && testFlag("light-room"));
-
-type Controls = {
-  readonly hour: number;
-  readonly month: number;
-  readonly weather: Weather;
-  readonly editing: boolean;
-  // the hour set by hand (debug): the clock no longer moves it
-  readonly byHand: boolean;
-};
 
 type Props = {
   // asked for outright (`?room`): it stays however slowly it draws
@@ -63,8 +52,6 @@ type Props = {
   // drawn too slowly even lighter: the flat desk instead
   readonly onTooSlow: () => void;
 };
-
-const clockHour = () => daylight.get().minutes / 60;
 
 // a sticker of the album's, from its ID (in the drawer too)
 const stickerOf = (id: string) => {
@@ -83,15 +70,6 @@ const slidOnDesk = (placementId: string, at: { readonly u: number; readonly v: n
     .update(placementId, { x: at.u, y: at.v, front: true })
     .then(() => stickerId && feedback.landed(stickerId, "pressed", null));
 };
-
-// the hour and the month now, a clear sky
-const startingControls = (): Controls => ({
-  hour: clockHour(),
-  month: new Date().getMonth() + 1,
-  weather: "clear",
-  editing: false,
-  byHand: false,
-});
 
 // seen from where: the whole desk, on the way down to the album, close over it, on the way back
 type Zoom = "desk" | "going" | "close" | "leaving";
@@ -122,26 +100,22 @@ const spanOf = (p: Pinch["points"]): number => {
 };
 
 export function Room3D(props: Props) {
-  return <DeskShell>{(desk) => <Room {...props} desk={desk} />}</DeskShell>;
+  return <DeskShell>{(desk) => <RoomDesk {...props} desk={desk} />}</DeskShell>;
 }
 
-function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
+function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
   const { ready, stickers, app, dispatch, highlight } = desk;
   const room = useRef<Room | null>(null);
   const pinch = useRef<Pinch>({ points: new Map(), start: 0 });
-  const [c, set] = useReducer(
-    (s: Controls, next: Partial<Controls>) => ({ ...s, ...next }),
-    null,
-    startingControls,
-  );
-  // drawn lighter (no shadows, fewer pixels); seen to draw slowly. Kept apart from the controls:
-  // the scene is rebuilt only when `light` changes (with the controls in one object, the scene
-  // was rebuilt every time it was found slow, and found slow again, over and over)
+  // drawn lighter (no shadows, fewer pixels); seen to draw slowly. The scene is rebuilt only when
+  // `light` changes
   const flag = (_: boolean, next: boolean) => next;
   const [light, setLight] = useReducer(flag, false, startsLight);
   const [slow, setSlow] = useReducer(flag, false);
-  // what the controls were last set to, for a scene rebuilt (lighter) to start from
-  const latest = useRef(c);
+  // things moved about (debug); kept in a ref too, for a scene rebuilt (lighter) to start from
+  // (read by the scene, it must not rebuild the scene when it changes)
+  const [editing, setEditing] = useReducer(flag, false);
+  const editingNow = useRef(false);
   const [zoom, setZoom] = useReducer((_: Zoom, next: Zoom) => next, "desk");
   // the room shown whole (its files loaded); until then only the album, on a plain desk
   const [shown, reveal] = useReducer(() => true, false);
@@ -165,9 +139,15 @@ function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
       onDeskMoved: slidOnDesk,
     });
     room.current = r;
-    r.setTime(latest.current.hour, latest.current.month);
-    r.setWeather(latest.current.weather);
-    r.setEditing(latest.current.editing);
+    // the light follows the clock (and what the debug menu sets there)
+    const showLight = () => {
+      const d = daylight.get();
+      r.setWeather(d.weather);
+      r.setTime(d.minutes / 60, d.month);
+    };
+    showLight();
+    const stopClock = daylight.subscribe(showLight);
+    r.setEditing(editingNow.current);
     // the album's data on the desk, kept up with the store and with the spread lying open
     const show = () => {
       const s = stickerStore.getSnapshot();
@@ -186,10 +166,6 @@ function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
     });
     // a sticker carried over the desk's top is stuck where it is let go
     const stopProbe = deskProbe.set(r.deskPoint);
-    // the light follows the clock (unless the hour was set by hand)
-    const stopClock = daylight.subscribe(() => {
-      if (!latest.current.byHand) r.setTime(clockHour(), latest.current.month);
-    });
     // for tests: where the things are on the screen, to tap them
     if (__DEBUG__)
       Object.assign(window, {
@@ -293,13 +269,10 @@ function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
     if (e.deltaY > 0 && (e.ctrlKey || e.target === e.currentTarget)) leave();
   };
 
-  const change = (next: Partial<Controls>) => {
-    const s = { ...c, ...next, byHand: c.byHand || next.hour !== undefined };
-    latest.current = s;
-    set(s);
-    room.current?.setTime(s.hour, s.month);
-    room.current?.setWeather(s.weather);
-    room.current?.setEditing(s.editing);
+  const toggleEditing = () => {
+    editingNow.current = !editing;
+    setEditing(!editing);
+    room.current?.setEditing(!editing);
   };
 
   // a sticker stuck on the desk, selected: its bar shows from afar too (the album has none there)
@@ -382,49 +355,12 @@ function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
           <details className={styles.panel}>
             <summary className={styles.summary}>{debugText.room.controls}</summary>
             <div className={styles.controls}>
-              <label className={styles.field}>
-                <span>{debugText.room.hour(c.hour)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={0.25}
-                  value={c.hour}
-                  onChange={(e) => change({ hour: Number(e.currentTarget.value) })}
-                />
-              </label>
-              <label className={styles.field}>
-                <span>{debugText.room.month(c.month)}</span>
-                <input
-                  type="range"
-                  min={1}
-                  max={12}
-                  step={1}
-                  value={c.month}
-                  onChange={(e) => change({ month: Number(e.currentTarget.value) })}
-                />
-              </label>
-              <div className={common.row} role="radiogroup" aria-label={debugText.room.weather}>
-                {WEATHERS.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    role="radio"
-                    aria-checked={c.weather === w}
-                    className={common.button}
-                    data-on={c.weather === w || undefined}
-                    onClick={() => change({ weather: w })}
-                  >
-                    {debugText.room.weathers[w]}
-                  </button>
-                ))}
-              </div>
               <button
                 type="button"
                 className={common.button}
-                aria-pressed={c.editing}
-                data-on={c.editing || undefined}
-                onClick={() => change({ editing: !c.editing })}
+                aria-pressed={editing}
+                data-on={editing || undefined}
+                onClick={toggleEditing}
               >
                 {debugText.room.edit}
               </button>

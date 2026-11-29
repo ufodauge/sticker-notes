@@ -1,5 +1,6 @@
 import { Shuffle } from "lucide-react";
 import { useSyncExternalStore } from "react";
+import { WEATHERS } from "../../../core/daylight.ts";
 import { madeUpSticker } from "../../../core/made-up.ts";
 import { encodeBody, encodeFragment } from "../../../core/payload.ts";
 import { hashStore } from "../../../data/location-hash.ts";
@@ -19,7 +20,7 @@ export function DebugDialog({ onClose }: { readonly onClose: () => void }) {
       <div className={styles.body}>
         <Simulate />
         <OpenFlows />
-        <Hour />
+        <Light />
         <label className={styles.switch}>
           <span>{debugText.unlockAll}</span>
           <input
@@ -60,27 +61,63 @@ function Simulate() {
   );
 }
 
-// Looks at the desk at another hour (the app itself only ever follows the clock).
-function Hour() {
-  const shifted = useSyncExternalStore(daylight.subscribe, daylight.shifted);
+// Looks at the desk at another hour, in another month, under another sky (the app itself only
+// ever follows the clock, under a clear sky): the room's light and the stickers' shine alike.
+function Light() {
+  const shifted = useSyncExternalStore(daylight.shifts.subscribe, daylight.shifts.get);
   return (
-    <label className={styles.switch}>
-      <span>{debugText.hour}</span>
-      <select
-        value={shifted === null ? "" : String(shifted / 60)}
-        onChange={(e) => {
-          const v = e.currentTarget.value;
-          daylight.shift(v === "" ? null : Number(v) * 60);
-        }}
-      >
-        <option value="">{debugText.hourClock}</option>
-        {Array.from({ length: 24 }, (_, h) => (
-          <option key={h} value={h}>
-            {debugText.hourAt(h)}
-          </option>
-        ))}
-      </select>
-    </label>
+    <>
+      <label className={styles.switch}>
+        <span>{debugText.hour}</span>
+        <select
+          value={shifted.minutes === null ? "" : String(shifted.minutes / 60)}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            daylight.shift({ minutes: v === "" ? null : Number(v) * 60 });
+          }}
+        >
+          <option value="">{debugText.hourClock}</option>
+          {Array.from({ length: 24 }, (_, h) => (
+            <option key={h} value={h}>
+              {debugText.hourAt(h)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={styles.switch}>
+        <span>{debugText.month}</span>
+        <select
+          value={shifted.month === null ? "" : String(shifted.month)}
+          onChange={(e) => {
+            const v = e.currentTarget.value;
+            daylight.shift({ month: v === "" ? null : Number(v) });
+          }}
+        >
+          <option value="">{debugText.monthClock}</option>
+          {Array.from({ length: 12 }, (_, i) => (
+            <option key={i} value={i + 1}>
+              {debugText.monthAt(i + 1)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className={styles.switch}>
+        <span>{debugText.weather}</span>
+        <select
+          value={shifted.weather ?? "clear"}
+          onChange={(e) => {
+            const w = WEATHERS.find((x) => x === e.currentTarget.value);
+            daylight.shift({ weather: w === "clear" ? null : (w ?? null) });
+          }}
+        >
+          {WEATHERS.map((w) => (
+            <option key={w} value={w}>
+              {debugText.weathers[w]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
   );
 }
 

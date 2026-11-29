@@ -224,15 +224,15 @@ export const debugText = {
   hour: "時刻",
   hourClock: "端末の時計",
   hourAt: (h: number) => `${h}時`,
+  month: "月",
+  monthClock: "端末の暦",
+  monthAt: (m: number) => `${m}月`,
+  weather: "天気",
+  weathers: { clear: "晴れ", cloudy: "くもり", rain: "雨", snow: "雪" },
   // the 3D desk's debug controls
   room: {
-    hour: (h: number) =>
-      `時刻 ${Math.floor(h)}:${String(Math.round((h % 1) * 60)).padStart(2, "0")}`,
-    month: (m: number) => `${m}月`,
-    weather: "天気",
-    weathers: { clear: "晴れ", cloudy: "くもり", rain: "雨", snow: "雪" },
     edit: "並べかえ",
-    controls: "時刻・天気・並べかえ",
+    controls: "並べかえ・操作",
     hint: "ピンチ・ホイールで寄る・ドラッグで動く・スタンドの背表紙を押すとその帳面に替わる(白い背表紙は新しい帳面)・帳面を押すと寄って貼る・剥がす(横を押すか指を寄せると戻る)・引き出しの前板で開け閉め、中を押すと取り出す・ポケットを押すと中を見る・PC を押すと開け閉め・並べかえ中はドラッグで物を動かす",
   },
   flows: "流れを見る",
