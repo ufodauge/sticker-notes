@@ -11,18 +11,18 @@ import {
   type QrMatrix,
 } from "../../core/qr.ts";
 import { renderRgba } from "../../core/render.ts";
-import { nameOf } from "../sticker-name.ts";
-import { mySns, withMySns } from "../my-sns.ts";
-import { MySnsField } from "../MySnsField.tsx";
-import { SnsHandle } from "../SnsIcon.tsx";
+import { nameOf } from "../shared/sticker-name.ts";
+import { mySns, withMySns } from "../shared/my-sns.ts";
+import { MySnsField } from "../shared/MySnsField.tsx";
+import { SnsHandle } from "../shared/SnsIcon.tsx";
 import { appBaseUrl, copyText, enterFullscreen } from "../../data/platform.ts";
 import type { StoredSticker } from "../../data/sticker-store.ts";
-import common from "../common.module.css";
-import { Dialog } from "../Dialog.tsx";
+import common from "../shared/common.module.css";
+import { Dialog } from "../shared/Dialog.tsx";
 import { useViewport } from "../effects/useViewport.ts";
-import { t } from "../messages.ts";
-import { StickerView } from "../StickerView.tsx";
-import { holdWakeLock } from "../wake-lock.ts";
+import { t } from "../shared/messages.ts";
+import { StickerView } from "../shared/StickerView.tsx";
+import { holdWakeLock } from "../shared/wake-lock.ts";
 import styles from "./QrDialog.module.css";
 
 const MIN_DEVICE_PX_FOR_ROUND_DOTS_THAT_STILL_DECODE = 6;

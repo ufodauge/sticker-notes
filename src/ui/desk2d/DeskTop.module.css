@@ -1,0 +1,52 @@
+/*
+ * The top of the desk (part of the scene, not the wireframe UI). Sizes are in pages: --pw is a
+ * page of the album as it is shown (set on the table in FlatDesk.module.css).
+ */
+
+/* the bare desk: stickers can lie anywhere on the wood */
+.plane {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  inline-size: calc(var(--pw) * 9);
+  block-size: calc(var(--pw) * 7);
+  translate: -50% -50%;
+  container-type: size;
+}
+
+/* a sticker on a surface: --dot is the surface's width over its width in dots */
+.placed {
+  --dot: calc(100cqw / var(--dots));
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  transform: translate(calc(var(--px) * 100cqw), calc(var(--py) * 100cqh)) translate(-50%, -50%)
+    rotate(var(--pr));
+}
+
+.placed[data-carried] {
+  visibility: hidden;
+}
+
+.grab {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grab canvas {
+  display: block;
+  inline-size: calc(var(--dot) * 36 * var(--s));
+  block-size: calc(var(--dot) * 36 * var(--s));
+  image-rendering: pixelated;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.3));
+}
+
+.grab[aria-pressed="true"] canvas {
+  scale: 1.06;
+  filter: drop-shadow(0 6px 6px rgb(0 0 0 / 0.25));
+}

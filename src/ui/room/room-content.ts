@@ -3,7 +3,7 @@ import { SURFACES } from "../../core/surface.ts";
 import type { Ready } from "../../data/sticker-store.ts";
 import { spreadsOf } from "../album/book.ts";
 import type { FaceArt } from "../album/page-paint.ts";
-import { pocketOf } from "../desk-actions.ts";
+import { pocketOf } from "../app/desk-actions.ts";
 import type { RoomContent } from "./room-things.ts";
 
 // What the desk shows of the album's data: the albums in the stand, the open one's spread lying

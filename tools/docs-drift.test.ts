@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test } from "vite-plus/test";
 
@@ -36,6 +36,24 @@ const DOCS = [
     .filter((f) => f.endsWith(".md"))
     .map((f) => join("docs", f)),
 ];
+
+// A path to the code named in a document (`src/ui/app/Toolbar.tsx`, or short: `ui/shared/`,
+// `core/flows.ts`) must still be there, unless the line says it was removed.
+const CODE_PATH = /`((?:src\/)?(?:ui|core|data|styles)\/[^`\s*]*|src\/[^`\s*]+)`/g;
+
+test.each(DOCS)("%s names only code paths that exist", (path) => {
+  const missing = readFileSync(path, "utf8")
+    .split("\n")
+    .flatMap((text, i) =>
+      SAYS_REMOVED.test(text)
+        ? []
+        : [...text.matchAll(CODE_PATH)]
+            .map((m) => m[1].replace(/^(?!src\/)/, "src/"))
+            .filter((p) => !existsSync(p))
+            .map((p) => `${i + 1}: ${p}`),
+    );
+  expect(missing).toEqual([]);
+});
 
 test.each(DOCS)("%s mentions retired features only as removed", (path) => {
   const stale = readFileSync(path, "utf8")

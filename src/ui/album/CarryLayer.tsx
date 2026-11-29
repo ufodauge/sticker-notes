@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
-import { StickerView } from "../StickerView.tsx";
+import { StickerView } from "../shared/StickerView.tsx";
 import { carry } from "./carry.ts";
 import styles from "./CarryLayer.module.css";
 

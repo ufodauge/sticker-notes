@@ -36,12 +36,12 @@ import {
 import { installPrompt } from "../../../data/install.ts";
 import { settings } from "../../../data/settings.ts";
 import { stickerStore } from "../../../data/sticker-store.ts";
-import common from "../../common.module.css";
-import { Dialog } from "../../Dialog.tsx";
-import { t } from "../../messages.ts";
+import common from "../../shared/common.module.css";
+import { Dialog } from "../../shared/Dialog.tsx";
+import { t } from "../../shared/messages.ts";
 import { backupDue, backupMarkCache } from "./backup-mark.ts";
-import { MySnsField } from "../../MySnsField.tsx";
-import { soundPref } from "../../sound-pref.ts";
+import { MySnsField } from "../../shared/MySnsField.tsx";
+import { soundPref } from "../../shared/sound-pref.ts";
 import { tutorial } from "../../tutorial/tutorial-store.ts";
 import styles from "./MenuDialog.module.css";
 

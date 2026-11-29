@@ -3,11 +3,11 @@ import { Repeat2, Users } from "lucide-react";
 import { useReducer } from "react";
 import { peopleOf, personKey } from "../../../core/people.ts";
 import type { StoredSticker } from "../../../data/sticker-store.ts";
-import { Backing } from "../../Backing.tsx";
-import common from "../../common.module.css";
-import { Dialog } from "../../Dialog.tsx";
-import { t } from "../../messages.ts";
-import { StickerView } from "../../StickerView.tsx";
+import { Backing } from "../../shared/Backing.tsx";
+import common from "../../shared/common.module.css";
+import { Dialog } from "../../shared/Dialog.tsx";
+import { t } from "../../shared/messages.ts";
+import { StickerView } from "../../shared/StickerView.tsx";
 import styles from "./BackDialog.module.css";
 
 type Props = {

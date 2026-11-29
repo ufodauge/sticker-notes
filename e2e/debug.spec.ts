@@ -48,3 +48,17 @@ test("the debug flow view draws the flows, follows them, and makes events happen
   await panel.getByRole("button", { name: "流れを閉じる" }).click();
   await expect(panel).toHaveCount(0);
 });
+
+test("the debug menu's hour, month and sky light the stickers' shine", async ({ page }) => {
+  await page.goto("/?debug");
+  await page.getByRole("button", { name: "デバッグ", exact: true }).click();
+  const glint = () =>
+    page.evaluate(() => Number(document.documentElement.style.getPropertyValue("--glint")));
+  await page.getByRole("combobox", { name: /^時刻/ }).selectOption("12");
+  await page.getByRole("combobox", { name: /^月/ }).selectOption("6");
+  const clear = await glint();
+  await page.getByRole("combobox", { name: /^天気/ }).selectOption("rain");
+  await expect.poll(glint).toBeLessThan(clear);
+  await page.getByRole("combobox", { name: /^天気/ }).selectOption("clear");
+  await expect.poll(glint).toBe(clear);
+});

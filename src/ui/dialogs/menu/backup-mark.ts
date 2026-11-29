@@ -1,6 +1,6 @@
 import type { SettingValue } from "../../../data/settings.ts";
 import { settings } from "../../../data/settings.ts";
-import { createStore } from "../../store.ts";
+import { createStore } from "../../shared/store.ts";
 
 const REMIND_EVERY = 10;
 

@@ -23,15 +23,15 @@ QRやリンク(`<app>#v1.<本文>`)から初めてアプリを開いた人が見
 
 ## 改善案(価値/手間の順)
 
-1. 受け取り直後だけ、トーストの代わりに(または続けて)短い案内を出す。「ステッカー帳に貼った。自分のステッカーも作って交換できる」と、作成ダイアログを開くボタン1つ。変更: `src/ui/received.ts`(文言とアクション)、`src/ui/Toast.tsx` と `Toast.module.css`、`src/ui/feedback.ts`(アクション付きトースト)。
-2. 受け取り件数が0枚から1枚になった初回だけ、トーストを長く(消えない)にして「元に戻す」を残す。初回かどうかは `src/data/settings.ts` に「案内済み」を持たせる。変更: `src/data/settings.ts`、`src/ui/received.ts`、`src/ui/Toast.tsx`。
-3. 自分のステッカーがまだ0枚のとき、作るボタンに文字ラベル(「作る」)を添える。または空のページの点線枠に1行「画像から作る」を書く。変更: `src/ui/App.tsx`、`src/ui/App.module.css`、`src/ui/album/PageCanvas.tsx`。
+1. 受け取り直後だけ、トーストの代わりに(または続けて)短い案内を出す。「ステッカー帳に貼った。自分のステッカーも作って交換できる」と、作成ダイアログを開くボタン1つ。変更: `src/ui/app/received.ts`(文言とアクション)、`src/ui/shared/Toast.tsx` と `Toast.module.css`、`src/ui/shared/feedback.ts`(アクション付きトースト)。
+2. 受け取り件数が0枚から1枚になった初回だけ、トーストを長く(消えない)にして「元に戻す」を残す。初回かどうかは `src/data/settings.ts` に「案内済み」を持たせる。変更: `src/data/settings.ts`、`src/ui/app/received.ts`、`src/ui/shared/Toast.tsx`。
+3. 自分のステッカーがまだ0枚のとき、作るボタンに文字ラベル(「作る」)を添える。または空のページの点線枠に1行「画像から作る」を書く。変更: `src/ui/desk2d/FlatDesk.tsx`、`src/ui/desk2d/FlatDesk.module.css`、`src/ui/album/PageCanvas.tsx`。
 
 ## 実装済み
 
 - 受け取り(新規)で、自分のステッカーが 0 枚のとき、トーストに「自分のも作る」を添えた(のちになくした: 作るボタンが脈打つ)。押すと作成ダイアログが開く。トーストは「何をするか」だけを持ち(`ToastAction`)、`App` がそれをダイアログの状態に結び付ける(関数を外部ストアに入れない)
 - 端末で最初の受け取りだけ、トーストは消えず、閉じるボタン(×)で閉じる(のちになくした)。「案内済み」は設定 `invitationShown` に保存する(`src/data/settings.ts`)。2 回目以降は、自分のステッカーがなければ「自分のも作る」付きで、6 秒で消える
-- 判定は純関数 `planReceiveToast`(`src/core/receive-toast.ts`)
+- 判定は純関数 `planReceiveToast`(`src/core/receive-toast.ts`)だった(受け取りの合図を一つにしたときに消した)
 - 自分のステッカーが 0 枚の間だけ、作るボタンに「作る」の文字を添える。1 枚貼ったらアイコンだけに戻る。幅 320px で、トーストはボタンを折り返して収める
 - 受け取りの演出: 新規に貼られたとき `navigator.vibrate(20)`(対応端末のみ。イベント経路から)と、少し大きく落ちて弾む貼り付き(`data-effect="received"`。`prefers-reduced-motion: reduce` では動かさない)。実機の振動は未確認
 
