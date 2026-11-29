@@ -41,18 +41,17 @@ describe("liven", () => {
     expect(grey[1]).toBe(grey[2]);
   });
 
-  test("light and dark move apart around the picture's mean", () => {
+  test("greys keep their lightness", () => {
     const out = liven(
       image([
         [60, 60, 60, 255],
         [180, 180, 180, 255],
       ]),
     );
-    expect(out.data[0]).toBeLessThan(60);
-    expect(out.data[4]).toBeGreaterThan(180);
+    expect(Array.from(out.data)).toEqual([60, 60, 60, 255, 180, 180, 180, 255]);
   });
 
-  test("alpha is kept, and transparent pixels do not move the mean", () => {
+  test("alpha and lightness are kept", () => {
     const out = liven(
       image([
         [200, 40, 40, 255],
@@ -61,7 +60,6 @@ describe("liven", () => {
     );
     expect(out.data[3]).toBe(255);
     expect(out.data[7]).toBe(0);
-    // a single opaque pixel is its own mean: its lightness stays
     const before = rgbToOklab([200, 40, 40])[0];
     const after = rgbToOklab([out.data[0] ?? 0, out.data[1] ?? 0, out.data[2] ?? 0])[0];
     expect(after).toBeCloseTo(before, 1);
