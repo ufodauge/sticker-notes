@@ -99,9 +99,13 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,png,webmanifest}"],
-        // the 3D desk's models and textures (debug builds' `?room`) are not kept offline
-        globIgnores: ["room/**"],
+        // the 3D desk's models, textures and their manifest (public/room/) are kept too: offline,
+        // the room would otherwise wait for them and fall back to drawn stand-ins. Each file is
+        // well under the precache's 2 MiB per-file limit (desk.glb, the largest, is ~250 KB).
+        globPatterns: [
+          "**/*.{js,css,html,png,webmanifest}",
+          "room/**/*.{glb,gltf,bin,json,jpg,webp}",
+        ],
         navigateFallback: "index.html",
         cleanupOutdatedCaches: true,
       },
