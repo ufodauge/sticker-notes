@@ -7,6 +7,24 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { roomLightAt, type Weather } from "../../core/daylight.ts";
 import type { Sticker } from "../../core/payload.ts";
+import { farthest, HOME, keepOnDesk, LOOK, overAlbum, type ScreenBox } from "./camera-rig.ts";
+import {
+  cellAt,
+  cellCentre,
+  DESK,
+  DESK_RECT,
+  DRAWER_HOLE as hole,
+  deskUV,
+  firstFree,
+  fits,
+  type Cell,
+  type Footprint,
+  ROOM,
+  ROWS,
+  WINDOW as win,
+  COLS,
+  CELL,
+} from "./layout.ts";
 import { roomAssets } from "./room-assets.ts";
 import { createShelf, makeAlbum } from "./room-albums.ts";
 import { createDeskStickers, fromDesk } from "./room-stickers.ts";
@@ -53,13 +71,7 @@ export type RoomOptions = {
   readonly onReady?: () => void;
 };
 
-// a box on the screen, in the page's pixels
-export type ScreenBox = {
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-  readonly height: number;
-};
+export type { ScreenBox };
 
 // what a test (or anyone) can point at on the screen
 type RoomThing =
@@ -111,18 +123,11 @@ export type Room = {
   readonly dispose: () => void;
 };
 
-// the desk's grid: cells of 0.25 (a quarter of the desk's depth unit)
-const CELL = 0.25;
-const COLS = 12;
-const ROWS = 6;
-const DESK = { w: COLS * CELL, d: ROWS * CELL, top: 0.75 };
-
-type Footprint = { readonly cols: number; readonly rows: number };
 type Item = {
   readonly id: string;
   readonly object: THREE.Object3D;
   readonly size: Footprint;
-  readonly cell: { col: number; row: number };
+  cell: Cell;
   readonly kind: "album" | "laptop" | "mug" | "lamp" | "pocket";
 };
 
@@ -244,8 +249,6 @@ const contactTexture = (): THREE.CanvasTexture => {
 const LOADING = 2;
 // the files are waited for this long at most before the room is shown anyway
 const WAIT_MS = 5000;
-// the camera never comes lower than this over the desk
-const MIN_HEIGHT = 0.6;
 
 export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const renderer = new THREE.WebGLRenderer({ antialias: !options.light });
@@ -264,30 +267,18 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color("#2b2420");
 
-  // where things are: the desk pushed against the wall under a big window
-  const deskBackZ = -1.0;
-  // the room's wall runs just behind the desk; in it, a window seat: a recess whose side walls
-  // narrow toward the back, with a seat at about the desk's height and the window at its back.
-  // The desk is pushed up against the seat; the plant stands on the seat
-  const roomWallZ = deskBackZ - 0.02;
-  const seatDepth = 0.9;
-  const wallZ = roomWallZ - seatDepth;
-  const seatFront = DESK.w + 0.1;
-  const seatBack = seatFront * 0.68;
-  const seatTop = DESK.top - 0.05;
-  const WALL_H = 6;
-  const deskCentreZ = deskBackZ + 0.05 + DESK.d / 2;
-  const deskFrontZ = deskBackZ + 0.1 + DESK.d;
+  // where things are (layout.ts): the desk pushed against the wall under a big window
+  const { deskBackZ, roomWallZ, seatDepth, wallZ, seatFront, seatBack, seatTop } = ROOM;
+  const { deskCentreZ, deskFrontZ, wallH: WALL_H } = ROOM;
 
   // seen from above at a steep slant, as one sitting at the desk; no turning round, only
   // coming closer (pinch, wheel) and moving across (drag)
   const camera = new THREE.PerspectiveCamera(42, host.clientWidth / host.clientHeight, 0.1, 50);
-  const home = new THREE.Vector3(0, DESK.top + 3.1, deskFrontZ + 1.1);
-  camera.position.copy(home);
+  camera.position.copy(HOME);
   // the controls only come closer (wheel, pinch: toward the pointer, the point looked at staying
   // on the desk's surface); moving across is a drag of the desk itself (below)
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, DESK.top, deskCentreZ - 0.2);
+  controls.target.copy(LOOK);
   controls.enableRotate = false;
   controls.enablePan = false;
   controls.screenSpacePanning = false;
@@ -295,23 +286,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   controls.minDistance = 0.9;
   controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN };
   controls.enableDamping = true;
-  // never wandering off the desk: the point looked at lies on the desk's top, within its edges,
-  // and the camera stays above it
-  const keepOnDesk = () => {
-    const t = controls.target;
-    const cx = THREE.MathUtils.clamp(t.x, -DESK.w / 2, DESK.w / 2);
-    const cz = THREE.MathUtils.clamp(t.z, deskBackZ, deskFrontZ);
-    camera.position.x += cx - t.x;
-    camera.position.y += DESK.top - t.y;
-    camera.position.z += cz - t.z;
-    t.set(cx, DESK.top, cz);
-    const back = camera.position.clone().sub(t);
-    if (back.y < MIN_HEIGHT) {
-      const away = back.y > 0.01 ? back : home.clone().sub(t);
-      camera.position.copy(t).add(away.multiplyScalar(MIN_HEIGHT / away.y));
-    }
-  };
-  controls.addEventListener("change", keepOnDesk);
+  // never wandering off the desk (camera-rig.ts)
+  const keepView = () => keepOnDesk(camera.position, controls.target);
+  controls.addEventListener("change", keepView);
   controls.update();
 
   // the floor, in the room only: through the window there is only the sky
@@ -374,9 +351,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   seat.receiveShadow = true;
   seat.castShadow = true;
   scene.add(seat);
-  // the window at the recess's back: from just above the seat up, its frame throwing a cross
-  // over the seat and the desk
-  const win = { x: 0, y: seatTop + 1.0, w: seatBack - 0.04, h: 1.8 };
+  // the window at the recess's back (layout.ts), its frame throwing a cross over the seat and the
+  // desk
   const above = new THREE.Mesh(
     new THREE.BoxGeometry(seatFront, WALL_H - (win.y + win.h / 2), 0.1),
     wallMat,
@@ -426,7 +402,6 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   deskParts.add(desk);
   const apronMat = new THREE.MeshStandardMaterial({ color: "#8a5a36", roughness: 0.75 });
   // the apron, round the opening the drawer slides out of
-  const hole = { x: -DESK.w / 2 + 0.7, w: 1.02, y0: DESK.top - 0.215, y1: DESK.top - 0.09 };
   const apronSpan = { x0: -(DESK.w + 0.2) / 2, x1: (DESK.w + 0.2) / 2, y0: DESK.top - 0.24 };
   const apronParts: readonly (readonly [number, number, number, number])[] = [
     [apronSpan.x0, hole.x - hole.w / 2, apronSpan.y0, DESK.top - 0.06],
@@ -502,15 +477,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const underDesk = contact(DESK.w + 0.1, DESK.d + 0.1, 0.55);
   underDesk.position.set(0, 0.002, deskCentreZ);
   scene.add(underDesk);
-  const deskOrigin = new THREE.Vector3(-DESK.w / 2, DESK.top, deskBackZ + 0.05);
-  const deskRect = { left: deskOrigin.x, back: deskOrigin.z, w: DESK.w, d: DESK.d, top: DESK.top };
+  const deskRect = DESK_RECT;
+  const deskOrigin = new THREE.Vector3(deskRect.left, DESK.top, deskRect.back);
   const deskStickers = createDeskStickers(scene, deskRect);
-  const cellCentre = (col: number, row: number, size: Footprint) =>
-    new THREE.Vector3(
-      deskOrigin.x + (col + size.cols / 2) * CELL,
-      DESK.top,
-      deskOrigin.z + (row + size.rows / 2) * CELL,
-    );
 
   // the grid, shown while things are being moved
   const grid = new THREE.Group();
@@ -554,26 +523,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   // things on the desk
   const items: Item[] = [];
   const occupied = (except: string | null) => items.filter((it) => it.id !== except);
-  const fits = (col: number, row: number, size: Footprint, except: string | null) =>
-    col >= 0 &&
-    row >= 0 &&
-    col + size.cols <= COLS &&
-    row + size.rows <= ROWS &&
-    occupied(except).every(
-      (o) =>
-        col + size.cols <= o.cell.col ||
-        o.cell.col + o.size.cols <= col ||
-        row + size.rows <= o.cell.row ||
-        o.cell.row + o.size.rows <= row,
-    );
-  const place = (it: Item) =>
-    it.object.position.copy(cellCentre(it.cell.col, it.cell.row, it.size));
-  // an album taken out lies at the front first, near the hand
-  const firstFree = (size: Footprint) =>
-    Array.from({ length: ROWS * COLS }, (_, i) => ({
-      col: [4, 5, 3, 6, 2, 7, 1, 8, 0][i % COLS] ?? i % COLS,
-      row: ROWS - size.rows - Math.floor(i / COLS),
-    })).find((c) => c.row >= 0 && fits(c.col, c.row, size, null));
+  const place = (it: Item) => {
+    const at = cellCentre(it.cell, it.size);
+    it.object.position.set(at.x, DESK.top, at.z);
+  };
   const addItem = (it: Item) => {
     items.push(it);
     it.object.userData = { item: it.id };
@@ -614,7 +567,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     id: "album",
     object: book,
     size: albumSize,
-    cell: firstFree(albumSize) ?? { col: 4, row: ROWS - albumSize.rows },
+    cell: firstFree(albumSize, items) ?? { col: 4, row: ROWS - albumSize.rows },
     kind: "album",
   };
   addItem(bookItem);
@@ -931,7 +884,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
         const by = pan.anchor.clone().sub(at).setY(0);
         camera.position.add(by);
         controls.target.add(by);
-        keepOnDesk();
+        keepView();
       }
     }
     if (drag.sticker) {
@@ -947,11 +900,9 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     if (!ray.ray.intersectPlane(deskPlane, at)) return;
     const it = items.find((x) => x.id === drag.id);
     if (!it) return;
-    const col = Math.round((at.x - deskOrigin.x) / CELL - it.size.cols / 2);
-    const row = Math.round((at.z - deskOrigin.z) / CELL - it.size.rows / 2);
-    if (fits(col, row, it.size, it.id)) {
-      it.cell.col = col;
-      it.cell.row = row;
+    const cell = cellAt(at.x, at.z, it.size);
+    if (fits(cell, it.size, occupied(it.id))) {
+      it.cell = cell;
       place(it);
     }
   };
@@ -1086,9 +1037,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     camera.aspect = host.clientWidth / host.clientHeight;
     // the whole desk fits across at the farthest (further back on a tall screen); closer is a
     // pinch or a turn of the wheel
-    const far =
-      home.distanceTo(new THREE.Vector3(0, DESK.top, deskCentreZ - 0.2)) *
-      Math.max(1, 1.15 / camera.aspect);
+    const far = farthest(camera.aspect);
     controls.maxDistance = far;
     const back = camera.position.clone().sub(controls.target);
     if (!zoom.close && (back.length() > far || !resized.once))
@@ -1245,23 +1194,15 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       }
       zoom.close = true;
       controls.enabled = false;
-      // looking straight down (a hair from the front, so the far edge is the top), from as high
-      // as makes the page as tall on the screen as the box, shifted so it lies where the box is
-      const r = renderer.domElement.getBoundingClientRect();
-      const perPx = ALBUM_PAGE.d / box.height;
-      const fov = THREE.MathUtils.degToRad(camera.fov);
-      const height = (r.height * perPx) / (2 * Math.tan(fov / 2));
-      const centre = open.position.clone().setY(open.position.y + ALBUM_PAGE.top);
-      const target = centre
-        .clone()
-        .add(
-          new THREE.Vector3(
-            (r.left + r.width / 2 - (box.left + box.width / 2)) * perPx,
-            0,
-            (r.top + r.height / 2 - (box.top + box.height / 2)) * perPx,
-          ),
-        );
-      flyTo(target.clone().add(new THREE.Vector3(0, height, height * 0.001)), target, arrived);
+      // straight down over the page, as big as the box and where it is (camera-rig.ts)
+      const over = overAlbum({
+        centre: open.position.clone().setY(open.position.y + ALBUM_PAGE.top),
+        pageDepth: ALBUM_PAGE.d,
+        view: renderer.domElement.getBoundingClientRect(),
+        box,
+        fov: camera.fov,
+      });
+      flyTo(over.position, over.target, arrived);
       return true;
     },
     zoomOut: (arrived) => {
@@ -1348,10 +1289,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     deskPoint: (x, y) => {
       if (!loading.done) return null;
       const at = deskAt(x, y);
-      if (!at) return null;
-      const u = (at.x - deskRect.left) / deskRect.w;
-      const v = (at.z - deskRect.back) / deskRect.d;
-      return u >= 0 && u <= 1 && v >= 0 && v <= 1 ? { u, v } : null;
+      return at ? deskUV(at.x, at.z) : null;
     },
     camera: () => ({
       position: camera.position.toArray(),
