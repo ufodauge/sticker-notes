@@ -72,6 +72,26 @@ describe("phaseOf", () => {
     expect(phase(at(21))).toBe("night");
     expect(phase(at(2))).toBe("night");
   });
+
+  test("the device's clock alone decides it, at any minute of those parts", () => {
+    expect(phase(at(7))).toBe("morning");
+    expect(phase(at(12, 30))).toBe("day");
+    expect(phase(at(17, 40))).toBe("evening");
+    expect(phase(at(22))).toBe("night");
+  });
+
+  test("it moves on with the clock: evening at 18:00, night an hour later", () => {
+    expect(phase(at(18))).toBe("evening");
+    expect(phase(at(19))).toBe("night");
+  });
+
+  test("midday's day light lays nothing over the desk; the evening's does", () => {
+    const midday = lightAt(at(12, 30));
+    expect(phaseOf(midday, at(12, 30))).toBe("day");
+    expect(Math.max(midday.sun, midday.dim, midday.warm, midday.lamp)).toBe(0);
+    const evening = lightAt(at(17, 30));
+    expect(evening.sun).toBeGreaterThan(0.5);
+  });
 });
 
 const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];

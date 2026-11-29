@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import { bigBackup } from "./backup-fixture.ts";
@@ -106,4 +107,16 @@ test("backup export → import into a fresh browser", async ({ page, browser }) 
   await p2.getByLabel("復元").setInputFiles(file);
   await expect(p2.getByRole("status")).toContainText("0枚を読み込んだ");
   await fresh.close();
+});
+
+test("the album paper stays white in dark mode", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await receive(page, "slime", SLIME);
+  const bg = await page
+    .locator("[data-paper]")
+    .first()
+    .evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(bg).toBe("rgb(255, 255, 255)");
+  const body = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  expect(body).not.toBe("rgb(255, 255, 255)");
 });
