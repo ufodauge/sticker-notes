@@ -7,6 +7,7 @@
 [hook "verify"]
 	command = vp run verify && :
 	event = pre-push
+# the frame-time measurements in a process of their own, once every browser of the rest is gone
 [hook "e2e"]
-	command = vp exec playwright test --workers=2 && :
+	command = vp exec playwright test --workers=2 --project=chromium --project=webkit && vp exec playwright test --workers=1 --no-deps --project=chromium-perf --project=webkit-perf && :
 	event = pre-push
