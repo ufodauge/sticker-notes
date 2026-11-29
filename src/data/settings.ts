@@ -1,5 +1,5 @@
 import * as v from "valibot";
-import { LocalDateSchema } from "../core/backup.ts";
+import { LocalDateSchema } from "../core/album.ts";
 import { MATERIAL_KINDS } from "../core/material.ts";
 import { SNS_KINDS } from "../core/sns.ts";
 
@@ -24,6 +24,8 @@ export const SETTINGS = {
   tutorial: TutorialSchema,
   // the room (the 3D desk) was found too slow here, even drawn lighter: the flat desk from then on
   flatDesk: v.boolean(),
+  // the album lying open on the desk (its ID)
+  album: v.string(),
 };
 
 export type SettingKey = keyof typeof SETTINGS;

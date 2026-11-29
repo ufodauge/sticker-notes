@@ -2,9 +2,10 @@ import * as THREE from "three";
 import type { Sticker } from "../../core/payload.ts";
 import { jumble } from "../album/jumble.ts";
 import { paintFace, stickerCanvas, type FaceArt } from "../album/page-paint.ts";
+import type { ShelfAlbum } from "./room-albums.ts";
 import type { DeskSticker } from "./room-stickers.ts";
 
-// The real album's things on the three-dimensional desk (`?room`): the open spread's pages
+// The album's things on the three-dimensional desk: the open spread's pages
 // painted the way the 2D album paints them, the drawer in the desk's front with the stickers
 // thrown into it, and the clear pocket with what was received peeking out of it.
 
@@ -12,6 +13,9 @@ type Kept = { readonly id: string; readonly sticker: Sticker };
 
 // what of the album the desk shows
 export type RoomContent = {
+  // the albums in the stand (their covers' colours), and the one lying open
+  readonly albums: readonly ShelfAlbum[];
+  readonly open: string;
   // the open spread: its left and right halves
   readonly left: FaceArt;
   readonly right: FaceArt;
@@ -176,10 +180,10 @@ export function makePocket(): Pocket {
   return { group, fill };
 }
 
-// a page of the real album on the desk, in the desk's units
+// a page of the open album on the desk, in the desk's units
 export const ALBUM_PAGE = { w: 0.48, d: 0.64, top: 0.034 };
 
-// The real album's two pages, painted with the open spread, and shaped as the 2D album's pages
+// The open album's two pages, painted with the open spread, and shaped as the 2D album's pages
 // are (3 wide to 4 high), meeting at the spine.
 export function paintAlbumPages(album: THREE.Object3D, left: FaceArt, right: FaceArt): void {
   (

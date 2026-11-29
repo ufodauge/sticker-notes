@@ -10,6 +10,9 @@ export type AppEvent =
   | { readonly type: "sticker.pocketed"; readonly stickerId: string }
   // a leaf turned over (or back): the spread now open
   | { readonly type: "page.turned"; readonly spread: number }
+  // a new album put in the stand; an album laid open on the desk (the one open before put back)
+  | { readonly type: "album.added"; readonly albumId: string }
+  | { readonly type: "album.opened"; readonly albumId: string }
   // a sticker received by a link; `met` counts the people met when it is the first from someone
   | { readonly type: "sticker.received"; readonly stickerId: string; readonly met?: number }
   // the dialog for making a sticker opened (and put away again), and a sticker made
@@ -28,6 +31,8 @@ export const EVENT_TYPES: readonly EventType[] = [
   "sticker.placed",
   "sticker.pocketed",
   "page.turned",
+  "album.added",
+  "album.opened",
   "sticker.received",
   "create.opened",
   "create.closed",

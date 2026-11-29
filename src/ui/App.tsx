@@ -38,6 +38,7 @@ export function App() {
         ready={ready}
         onCreate={() => openCreate(dispatch, stickers)}
         onOpen={(kind) => dispatch({ type: "open", overlay: { kind } })}
+        albums
       />
 
       <main

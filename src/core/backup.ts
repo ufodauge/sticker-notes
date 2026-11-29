@@ -1,17 +1,27 @@
 import * as v from "valibot";
-import { PageSchema, PlacementSchema, type Page, type Placement } from "./album.ts";
+import {
+  ALBUM_LIMIT,
+  AlbumSchema,
+  LocalDateSchema,
+  nextCover,
+  PlacementSchema,
+  sortedAlbums,
+  sortedPages,
+  type Album,
+  type Page,
+  type Placement,
+} from "./album.ts";
 import { decodeBody, stickerIdOf } from "./payload.ts";
 import { hasRoom, surfaceOf } from "./surface.ts";
 
 const BACKUP_FORMAT = "sticker-notes-backup";
-const BACKUP_VERSION = 2;
+// 3: albums (each page an album's). 2 and 1 had one album, unnamed: still read
+const BACKUP_VERSION = 3;
 const MAX_BACKUP_BYTES = 20 * 1024 * 1024;
 
 // sample: one of the stickers the album starts with, to learn on (no one gave it)
 const StickerOriginSchema = v.picklist(["mine", "received", "sample"]);
 export type StickerOrigin = v.InferOutput<typeof StickerOriginSchema>;
-
-export const LocalDateSchema = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/));
 
 export type BackupSticker = {
   readonly id: string;
@@ -23,8 +33,11 @@ export type BackupSticker = {
   readonly drawer?: true;
 };
 
+// What a backup holds. A page read from a file may name no album the file has (`albumId` "":
+// a file from before albums): it is put into an album when merged (planMerge).
 export type BackupData = {
   readonly stickers: readonly BackupSticker[];
+  readonly albums: readonly Album[];
   readonly pages: readonly Page[];
   readonly placements: readonly Placement[];
 };
@@ -45,6 +58,7 @@ const HeaderSchema = v.object({
 
 const FileSchema = v.object({
   stickers: v.optional(v.array(v.unknown()), []),
+  albums: v.optional(v.array(v.unknown()), []),
   pages: v.optional(v.array(v.unknown()), []),
   placements: v.optional(v.array(v.unknown()), []),
 });
@@ -55,6 +69,13 @@ const StickerEntrySchema = v.object({
   origin: StickerOriginSchema,
   receivedAt: v.nullish(v.string()),
   drawer: v.optional(v.literal(true)),
+});
+
+// a page as a file has it (before albums, without one)
+const PageEntrySchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  order: v.pipe(v.number(), v.finite()),
+  albumId: v.optional(v.string()),
 });
 
 export function serializeBackup(data: BackupData, exportedAt: Date): string {
@@ -69,7 +90,13 @@ export function serializeBackup(data: BackupData, exportedAt: Date): string {
       receivedAt: s.receivedAt,
       ...(s.drawer ? { drawer: true } : {}),
     })),
-    pages: data.pages.map((p) => ({ id: p.id, order: p.order })),
+    albums: data.albums.map((a) => ({
+      id: a.id,
+      cover: a.cover,
+      order: a.order,
+      created: a.created,
+    })),
+    pages: data.pages.map((p) => ({ id: p.id, order: p.order, albumId: p.albumId })),
     placements: data.placements,
   });
 }
@@ -114,9 +141,19 @@ export async function parseBackup(text: string): Promise<ParseResult> {
     seen.add(s.id);
     return true;
   });
+  const albumIds = new Set<string>();
+  const albums = file.albums.flatMap((a) => {
+    const r = v.safeParse(AlbumSchema, a);
+    if (!r.success || albumIds.has(r.output.id)) return [];
+    albumIds.add(r.output.id);
+    return [r.output];
+  });
   const pages = file.pages.flatMap((p) => {
-    const r = v.safeParse(PageSchema, p);
-    return r.success ? [r.output] : [];
+    const r = v.safeParse(PageEntrySchema, p);
+    if (!r.success) return [];
+    // an album the file does not have (or none: a file from before albums): "" for now
+    const albumId = albumIds.has(r.output.albumId ?? "") ? (r.output.albumId ?? "") : "";
+    return [{ id: r.output.id, order: r.output.order, albumId }];
   });
   const pageIds = new Set(pages.map((p) => p.id));
   const placedStickers = new Set<string>();
@@ -133,27 +170,92 @@ export async function parseBackup(text: string): Promise<ParseResult> {
   const skipped =
     file.stickers.length -
     stickers.length +
+    (file.albums.length - albums.length) +
     (file.pages.length - pages.length) +
     (file.placements.length - placements.length);
-  return { ok: true, data: { stickers, pages, placements }, skipped };
+  return { ok: true, data: { stickers, albums, pages, placements }, skipped };
 }
 
 export type MergePlan = {
   readonly stickers: readonly BackupSticker[];
+  // new albums, and ours given a file's cover (see below)
+  readonly albums: readonly Album[];
   readonly pages: readonly Page[];
   readonly placements: readonly Placement[];
 };
 
-export function planMerge(current: BackupData, incoming: BackupData): MergePlan {
+// A merge never takes anything away. The file's albums that are new here are added after ours,
+// each with its pages; the pages of a file from before albums arrive as one album of their own.
+// On a blank start (one album, no pages yet: a new device) the first of them goes into that
+// album instead of standing beside an empty one. Past the stand's limit, the rest go into the
+// last album there is room for. `fresh`: the ID and day for the album a file from before albums
+// needs.
+export function planMerge(
+  current: BackupData,
+  incoming: BackupData,
+  fresh: { readonly id: string; readonly created: string },
+): MergePlan {
   const haveSticker = new Set(current.stickers.map((s) => s.id));
   const havePage = new Set(current.pages.map((p) => p.id));
   const havePlacement = new Set(current.placements.map((p) => p.id));
+  const haveAlbum = new Set(current.albums.map((a) => a.id));
   const placed = new Set(current.placements.map((p) => p.stickerId));
-  const baseOrder = current.pages.reduce((o, p) => Math.max(o, p.order), -1) + 1;
-  const pages = incoming.pages
-    .filter((p) => !havePage.has(p.id))
-    .toSorted((a, b) => a.order - b.order)
-    .map((p, i) => ({ ...p, order: baseOrder + i }));
+  const fileAlbums = new Set(incoming.albums.map((a) => a.id));
+  // the file's album a page is in ("" ones: the one made for them)
+  const keyOf = (p: Page) => (fileAlbums.has(p.albumId) ? p.albumId : fresh.id);
+  const newPages = sortedPages(incoming.pages.filter((p) => !havePage.has(p.id)));
+  const unfiled = newPages.some((p) => keyOf(p) === fresh.id);
+  const arriving: readonly Album[] = [
+    ...sortedAlbums(incoming.albums).filter((a) => !haveAlbum.has(a.id)),
+    ...(unfiled
+      ? [{ id: fresh.id, cover: nextCover(current.albums), order: 0, created: fresh.created }]
+      : []),
+  ];
+  const ours = sortedAlbums(current.albums);
+  const blank = ours.length === 1 && current.pages.length === 0 ? ours[0] : undefined;
+  const room = ALBUM_LIMIT - ours.length;
+  const baseOrder = ours.reduce((o, a) => Math.max(o, a.order), -1) + 1;
+  // where each arriving album goes: into the blank one, added, or (no room) into the last
+  const placedAlbums = arriving.reduce<{
+    readonly target: ReadonlyMap<string, string>;
+    readonly added: readonly Album[];
+    readonly last: string | undefined;
+  }>(
+    (acc, a, i) => {
+      if (i === 0 && blank) {
+        // the blank album takes the file's cover (one made for old pages keeps its own)
+        const cover = a.id === fresh.id ? blank.cover : a.cover;
+        return {
+          target: new Map(acc.target).set(a.id, blank.id),
+          added: cover === blank.cover ? acc.added : [...acc.added, { ...blank, cover }],
+          last: blank.id,
+        };
+      }
+      const count = acc.added.filter((x) => !haveAlbum.has(x.id)).length;
+      if (count >= room) {
+        return { ...acc, target: new Map(acc.target).set(a.id, acc.last ?? a.id) };
+      }
+      const album = {
+        ...a,
+        order: baseOrder + count,
+        cover: a.id === fresh.id ? nextCover([...ours, ...acc.added]) : a.cover,
+      };
+      return {
+        target: new Map(acc.target).set(a.id, a.id),
+        added: [...acc.added, album],
+        last: a.id,
+      };
+    },
+    { target: new Map(), added: [], last: ours.at(-1)?.id },
+  );
+  const targetOf = (p: Page) => placedAlbums.target.get(keyOf(p)) ?? keyOf(p);
+  // each album's new pages after its own, in the file's order
+  const pages = newPages.reduce<Page[]>((kept, p) => {
+    const albumId = targetOf(p);
+    const inAlbum = [...current.pages, ...kept].filter((q) => q.albumId === albumId);
+    const order = inAlbum.reduce((o, q) => Math.max(o, q.order), -1) + 1;
+    return [...kept, { id: p.id, order, albumId }];
+  }, []);
   const targetPages = new Set([...havePage, ...pages.map((p) => p.id)]);
   // onto a surface only while it has room, counting what is on it already
   const placements = incoming.placements.reduce<Placement[]>((kept, p) => {
@@ -166,6 +268,7 @@ export function planMerge(current: BackupData, incoming: BackupData): MergePlan 
   }, []);
   return {
     stickers: incoming.stickers.filter((s) => !haveSticker.has(s.id)),
+    albums: placedAlbums.added,
     pages,
     placements,
   };

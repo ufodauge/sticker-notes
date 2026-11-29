@@ -7,6 +7,8 @@
   padding-inline: var(--space-3) var(--space-2);
   /* a paper tag on the desk, so it reads on the wood */
   border-radius: 4px;
+  /* the open album's cloth along the tag's edge */
+  border-inline-start: 5px solid var(--cover, var(--paper));
   background: var(--paper);
   box-shadow: 0 2px 5px rgb(0 0 0 / 0.18);
   color: var(--ink-soft);

@@ -8,6 +8,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { roomLightAt, type Weather } from "../../core/daylight.ts";
 import type { Sticker } from "../../core/payload.ts";
 import { roomAssets } from "./room-assets.ts";
+import { createShelf, makeAlbum } from "./room-albums.ts";
 import { createDeskStickers, fromDesk } from "./room-stickers.ts";
 import {
   ALBUM_PAGE,
@@ -20,8 +21,9 @@ import {
 
 // The 3D desk, the app's desk at `/` (desk-choice.ts falls back to the flat one where it cannot
 // be drawn well; `?room` asks for it outright): the desk seen from above at a slant, in three
-// dimensions. On it, on a grid, things that can be moved about: open albums, a laptop whose lid
-// opens and shuts; beside it a bookshelf the albums are taken from and put back on; at the back a
+// dimensions. On it, on a grid, things that can be moved about: the open album, a laptop whose lid
+// opens and shuts, the pocket; a book stand with a spine for each album (another tapped, it is laid
+// open in place of the one there); at the back a
 // window with a plant, the sun coming in by the hour and the time of year, and the weather
 // outside. Everything is drawn from code; a designer's file takes a drawn thing's place when there
 // is one (room-assets.ts, docs/room-assets.md).
@@ -31,8 +33,11 @@ export type { Weather };
 export type RoomOptions = {
   // lighter drawing for a weak device: no shadows, fewer pixels
   readonly light: boolean;
-  // the real album (the first) tapped on the desk: to come close and work on it
+  // the open album tapped on the desk: to come close and work on it
   readonly onAlbum?: () => void;
+  // a spine in the stand tapped: that album to lie open; the blank one: a new album
+  readonly onSpine?: (albumId: string) => void;
+  readonly onNewAlbum?: () => void;
   // a tap into the open drawer
   readonly onDrawer?: () => void;
   readonly onPocket?: () => void;
@@ -59,7 +64,9 @@ export type ScreenBox = {
 // what a test (or anyone) can point at on the screen
 type RoomThing =
   | "album"
-  | "spine"
+  // an album's spine in the stand (by its place), the blank one after them
+  | `spine:${number}`
+  | "spine:new"
   | "drawer"
   | "drawer-inside"
   | "pocket"
@@ -70,8 +77,8 @@ export type Room = {
   readonly setWeather: (w: Weather) => void;
   readonly setEditing: (on: boolean) => void;
   readonly setContent: (c: RoomContent) => void;
-  // the camera comes down over the real album until its spread fills `box`; false when it is
-  // not on the desk
+  // the camera comes down over the open album until its spread fills `box`; false when it is
+  // not lying on the desk
   readonly zoomIn: (box: ScreenBox, arrived: () => void) => boolean;
   // back to where the desk was seen from before
   readonly zoomOut: (arrived: () => void) => void;
@@ -146,70 +153,6 @@ const wood = (base: string, dark: string, w = 512, h = 256): THREE.CanvasTexture
   t.wrapT = THREE.RepeatWrapping;
   return t;
 };
-
-// the album's paper: a fine grid, with a few stickers (dots of colour) stuck on
-const pageTexture = (seed: number): THREE.CanvasTexture => {
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 340;
-  const g = c.getContext("2d");
-  if (g) {
-    g.fillStyle = "#ffffff";
-    g.fillRect(0, 0, 256, 340);
-    g.strokeStyle = "#e4e4e4";
-    Array.from({ length: 20 }, (_, i) => i).forEach((i) => {
-      g.beginPath();
-      g.moveTo(i * 13, 0);
-      g.lineTo(i * 13, 340);
-      g.moveTo(0, i * 17);
-      g.lineTo(256, i * 17);
-      g.stroke();
-    });
-    const colours = ["#e85d75", "#5db7e8", "#8ccf5d", "#f2c14e", "#a47be0"];
-    Array.from({ length: 3 }, (_, i) => i).forEach((i) => {
-      const x = 40 + ((seed * 97 + i * 71) % 170);
-      const y = 50 + ((seed * 53 + i * 113) % 230);
-      g.fillStyle = "#ffffff";
-      g.beginPath();
-      g.arc(x, y, 24, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = colours[(seed + i) % colours.length] ?? "#e85d75";
-      g.beginPath();
-      g.arc(x, y, 20, 0, Math.PI * 2);
-      g.fill();
-    });
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-};
-
-const COVERS = ["#34475f", "#7a3b3b", "#3f6b4a", "#6b5a8a", "#b0813a"];
-
-function makeAlbum(seed: number): THREE.Group {
-  const g = new THREE.Group();
-  const cover = new THREE.Mesh(
-    new THREE.BoxGeometry(0.98, 0.02, 0.68),
-    new THREE.MeshStandardMaterial({ color: COVERS[seed % COVERS.length], roughness: 0.8 }),
-  );
-  cover.position.y = 0.01;
-  cover.castShadow = true;
-  cover.receiveShadow = true;
-  g.add(cover);
-  [-1, 1].forEach((side) => {
-    const page = new THREE.Mesh(
-      new THREE.BoxGeometry(0.46, 0.012, 0.64),
-      new THREE.MeshStandardMaterial({ map: pageTexture(seed * 2 + side), roughness: 0.95 }),
-    );
-    page.name = side < 0 ? "page-left" : "page-right";
-    page.position.set(side * 0.235, 0.028, 0);
-    page.rotation.z = side * -0.04;
-    page.castShadow = true;
-    page.receiveShadow = true;
-    g.add(page);
-  });
-  return g;
-}
 
 function makeLaptop(): { group: THREE.Group; lid: THREE.Group; screen: THREE.Mesh } {
   const group = new THREE.Group();
@@ -608,21 +551,6 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   });
   const stand = assets.model("book-stand", standParts).object;
 
-  // the albums: each either standing in the stand (a spine) or open on the desk
-  type Album = { seed: number; spine: THREE.Mesh; open: THREE.Group | null };
-  const albums: Album[] = Array.from({ length: 5 }, (_, i) => {
-    const spine = new THREE.Mesh(
-      new THREE.BoxGeometry(0.06, 0.34, 0.24),
-      new THREE.MeshStandardMaterial({ color: COVERS[i % COVERS.length], roughness: 0.8 }),
-    );
-    spine.position.set(-0.15 + i * 0.075, 0.17, 0);
-    spine.rotation.z = i === 4 ? -0.08 : 0;
-    spine.castShadow = true;
-    spine.userData = { album: i };
-    stand.add(spine);
-    return { seed: i, spine, open: null };
-  });
-
   // things on the desk
   const items: Item[] = [];
   const occupied = (except: string | null) => items.filter((it) => it.id !== except);
@@ -649,44 +577,13 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   const addItem = (it: Item) => {
     items.push(it);
     it.object.userData = { item: it.id };
-    it.object.add(contact(it.size.cols * CELL * 0.85, it.size.rows * CELL * 0.85, 0.45));
+    const under = contact(it.size.cols * CELL * 0.85, it.size.rows * CELL * 0.85, 0.45);
+    under.name = "contact";
+    it.object.add(under);
     place(it);
     scene.add(it.object);
   };
 
-  const albumSize: Footprint = { cols: 4, rows: 3 };
-  const takeOut = (a: Album) => {
-    if (a.open) return;
-    const cell = firstFree(albumSize);
-    if (!cell) return;
-    const group = makeAlbum(a.seed);
-    a.open = group;
-    a.spine.visible = false;
-    addItem({ id: `album-${a.seed}`, object: group, size: albumSize, cell, kind: "album" });
-    if (a.seed === REAL) paintReal();
-    renderer.shadowMap.needsUpdate = true;
-  };
-  // the first album is the real one (the data holds one album so far): its pages are the album's
-  const REAL = 0;
-  const content: { now: RoomContent | null } = { now: null };
-  const realAlbum = () => albums.find((a) => a.seed === REAL)?.open ?? null;
-  const paintReal = () => {
-    const open = realAlbum();
-    if (open && content.now) paintAlbumPages(open, content.now.left, content.now.right);
-  };
-  const putBack = (id: string) => {
-    const i = items.findIndex((it) => it.id === id);
-    const it = items[i];
-    if (!it || it.kind !== "album") return;
-    const a = albums.find((x) => x.open === it.object);
-    if (a) {
-      a.open = null;
-      a.spine.visible = true;
-    }
-    scene.remove(it.object);
-    items.splice(i, 1);
-    renderer.shadowMap.needsUpdate = true;
-  };
   // the stand at the back left, the laptop at the back right (the plant is on the window seat)
   const plantDrawn = makePlant();
   plantDrawn.scale.setScalar(1.5);
@@ -710,8 +607,33 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     cell: { col: 8, row: 0 },
     kind: "laptop",
   });
-  const first = albums[0];
-  if (first) takeOut(first);
+  // the open album, at the front near the hand; the stand holds a spine for each album
+  const albumSize: Footprint = { cols: 4, rows: 3 };
+  const book = makeAlbum("#34475f");
+  const bookItem: Item = {
+    id: "album",
+    object: book,
+    size: albumSize,
+    cell: firstFree(albumSize) ?? { col: 4, row: ROWS - albumSize.rows },
+    kind: "album",
+  };
+  addItem(bookItem);
+  const content: { now: RoomContent | null } = { now: null };
+  const shelf = createShelf(stand, book, {
+    rest: () => place(bookItem),
+    paint: () => paintOpen(),
+    reduced: () => matchMedia("(prefers-reduced-motion: reduce)").matches,
+    moved: () => {
+      renderer.shadowMap.needsUpdate = true;
+    },
+  });
+  // the open album's pages (not while the book flying back is still the other album)
+  const paintOpen = () => {
+    const now = content.now;
+    if (now && shelf.shown() === now.open) paintAlbumPages(book, now.left, now.right);
+  };
+  // the book lying open on the desk (not on its way to or from the stand)
+  const lying = () => !shelf.busy();
   // while the room loads, only the album is seen, lying on a plain desk of the desk's colour
   // (lit as the room will be); the rest fades in round it once the files are in
   const cover = new THREE.Mesh(
@@ -723,7 +645,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   cover.receiveShadow = true;
   cover.layers.set(LOADING);
   scene.add(cover);
-  realAlbum()?.traverse((o) => o.layers.enable(LOADING));
+  book.traverse((o) => o.layers.enable(LOADING));
   camera.layers.set(LOADING);
   const loading = { done: false, asked: false };
   const lid = { open: true, angle: -1.85 };
@@ -919,8 +841,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
   };
   applyLight();
 
-  // pointing: tap a spine to take an album out; tap the laptop to open or shut it; tap an open
-  // album to put it back; while editing, drag things across the grid
+  // pointing: tap a spine to lay its album open; tap the laptop to open or shut it; while
+  // editing, drag things across the grid
   const ray = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
   const deskPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -DESK.top);
@@ -1048,10 +970,10 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     drag.sticker = null;
     controls.enabled = !zoom.close;
   };
-  // a tap (a click, so that what it opens is not hit by the click itself): a spine takes its
-  // album out; the real album is come close to (any other is put back); the drawer's front pulls
-  // it out or pushes it in, a tap into it opens it; the laptop opens or shuts. While things are
-  // being moved, a tap on an album puts it back
+  // a tap (a click, so that what it opens is not hit by the click itself): a spine lays its album
+  // open (the blank one begins a new album); the open album is come close to; the drawer's front
+  // pulls it out or pushes it in, a tap into it opens it; the laptop opens or shuts. While things
+  // are being moved, taps only move them
   const onTap = (e: MouseEvent) => {
     if (zoom.close || drag.dragged || !loading.done) return;
     if (Math.hypot(e.clientX - drag.from.x, e.clientY - drag.from.y) > 6) return;
@@ -1061,13 +983,13 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     if (!state.editing) options.onDeskSticker?.(tapped);
     if (!hit || tapped) return;
     const it = items.find((x) => x.id === hit.userData.item);
-    if (state.editing) {
-      if (it?.kind === "album") putBack(it.id);
+    if (state.editing) return;
+    if (typeof hit.userData.album === "string") {
+      options.onSpine?.(hit.userData.album);
       return;
     }
-    if (typeof hit.userData.album === "number") {
-      const a = albums[hit.userData.album];
-      if (a) takeOut(a);
+    if (hit.userData.thing === "new-album") {
+      options.onNewAlbum?.();
       return;
     }
     if (hit.userData.thing === "drawer-front") drawerState.open = !drawerState.open;
@@ -1077,10 +999,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     }
     if (it?.kind === "laptop") lid.open = !lid.open;
     if (it?.kind === "pocket") options.onPocket?.();
-    if (it?.kind === "album") {
-      if (it.object === realAlbum()) options.onAlbum?.();
-      else putBack(it.id);
-    }
+    if (it?.kind === "album" && lying()) options.onAlbum?.();
   };
   const stop = new AbortController();
   renderer.domElement.addEventListener("pointerdown", onDown, { signal: stop.signal });
@@ -1234,6 +1153,8 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     const now = performance.now();
     // stickers settling or in flight: drawn every frame while they move
     const flying = deskStickers.tick(now);
+    // an album on its way between the stand and the desk
+    const shelving = shelf.tick(now);
     // the shadows again: when something moves (the lid, the drawer, a thing dragged, the hour),
     // and twice a second whatever happens (a file that has come in)
     if (moving || drag.id || now - state.shadowed > 500) {
@@ -1242,7 +1163,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     }
     // close over the album the 2D album is worked on and the desk round it stands still: drawn
     // once a second only, to leave the frames to the album
-    if (!zoom.close || fly.active || flying || now - state.drawn > 1000) {
+    if (!zoom.close || fly.active || flying || shelving || now - state.drawn > 1000) {
       draw();
       state.drawn = now;
     }
@@ -1309,14 +1230,15 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
     },
     setContent: (c) => {
       content.now = c;
-      paintReal();
+      shelf.set(c.albums, c.open);
+      paintOpen();
       drawerBox.fill(c.drawer);
       pocket.fill(c.pocket);
       deskStickers.set(c.desk);
     },
     zoomIn: (box, arrived) => {
-      const open = realAlbum();
-      if (!open) return false;
+      if (!lying() && !zoom.close) return false;
+      const open = book;
       if (!zoom.close) {
         zoom.saved.pos.copy(camera.position);
         zoom.saved.target.copy(controls.target);
@@ -1362,15 +1284,16 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
         const p = deskStickers.where(thing.slice("desk-sticker:".length));
         return p ? toScreen(p) : null;
       }
-      const open = realAlbum();
-      const spine = albums.find((a) => a.seed === REAL)?.spine;
+      const spine = thing.startsWith("spine:")
+        ? shelf.spine(thing === "spine:new" ? "new" : Number(thing.slice("spine:".length)))
+        : null;
       const at =
         thing === "album"
-          ? open && worldOf(open, new THREE.Vector3(ALBUM_PAGE.w / 2, ALBUM_PAGE.top, 0))
-          : thing === "spine"
-            ? spine?.visible
-              ? worldOf(spine, new THREE.Vector3(0, 0.1, 0))
-              : null
+          ? lying()
+            ? worldOf(book, new THREE.Vector3(ALBUM_PAGE.w / 2, ALBUM_PAGE.top, 0))
+            : null
+          : thing.startsWith("spine:")
+            ? spine && worldOf(spine, new THREE.Vector3(0, 0.1, 0))
             : thing === "drawer"
               ? worldOf(drawerFront, new THREE.Vector3(0.3, 0, 0.011))
               : thing === "drawer-inside"
@@ -1402,10 +1325,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
         });
       }
       if (effect === "drawer" && !skipDrawer.delete(stickerId)) {
-        const from =
-          realAlbum()
-            ?.position.clone()
-            .setY(DESK.top + 0.05) ?? aboveScreen();
+        const from = book.position.clone().setY(DESK.top + 0.05);
         deskStickers.fly({ sticker, from, ...intoDrawer(), size: [0.17, 0.06], spin: 0.5 });
       }
     },

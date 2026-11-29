@@ -3,8 +3,12 @@ import {
   applyChange,
   autoPlace,
   bringToFront,
+  currentAlbum,
+  newAlbum,
   nextPageOrder,
+  sortedAlbums,
   topZ,
+  type Album,
   type Page,
   type Placement,
   type PlacementChange,
@@ -12,6 +16,7 @@ import {
 import { parseBackup, planMerge, serializeBackup, type BackupError } from "../core/backup.ts";
 import { decodeBody, encodeBody, stickerIdOf, type Sticker } from "../core/payload.ts";
 import {
+  addAlbum,
   addToPocket,
   applyMerge,
   openStickerDb,
@@ -43,7 +48,13 @@ export type StoreSnapshot =
       readonly stickers: readonly StoredSticker[];
       // put away in the desk's drawer
       readonly drawer: readonly StoredSticker[];
+      // the albums in the stand, in order, and the one lying open
+      readonly albums: readonly Album[];
+      readonly album: Album;
+      // the open album's pages (`allPages`: every album's)
       readonly pages: readonly Page[];
+      readonly allPages: readonly Page[];
+      // everywhere: every album's pages and the desk
       readonly placements: readonly Placement[];
     }
   | { readonly status: "error" };
@@ -51,11 +62,30 @@ export type StoreSnapshot =
 export type Ready = Extract<StoreSnapshot, { status: "ready" }>;
 type Listener = () => void;
 
-const state: { snapshot: StoreSnapshot; listeners: Set<Listener>; started: boolean } = {
+const state: {
+  snapshot: StoreSnapshot;
+  listeners: Set<Listener>;
+  started: boolean;
+  // the album chosen to lie open (read from the settings once)
+  chosen: string | null | undefined;
+} = {
   snapshot: { status: "loading" },
   listeners: new Set(),
   started: false,
+  chosen: undefined,
 };
+
+// the snapshot with the open album's pages picked out
+function opened(base: Omit<Ready, "album" | "pages">, chosen: string | null): Ready | undefined {
+  const album = currentAlbum(base.albums, chosen);
+  if (!album) return undefined;
+  const pages = base.allPages.filter((p) => p.albumId === album.id);
+  return { ...base, album, pages };
+}
+
+// a page made in the open album
+const withPage = (snap: Ready, page: Page | undefined): Ready =>
+  page ? { ...snap, pages: [...snap.pages, page], allPages: [...snap.allPages, page] } : snap;
 
 const dbPromise = (() => {
   const cache: { p?: ReturnType<typeof openStickerDb> } = {};
@@ -69,7 +99,13 @@ function publish(next: StoreSnapshot): void {
 
 async function refresh(): Promise<void> {
   try {
-    const all = await readAll(await dbPromise());
+    const db = await dbPromise();
+    state.chosen ??= await settings.get("album");
+    const read = await readAll(db);
+    // there is always an album to open (the database starts with one; this is in case)
+    const first = read.albums.length === 0 ? newAlbum([], crypto.randomUUID(), todayLocal()) : null;
+    if (first) await addAlbum(db, first);
+    const all = first ? { ...read, albums: [first] } : read;
     const decoded = all.stickers.flatMap((r) => {
       const d = decodeBody(r.body);
       return d.ok ? [{ ...r, sticker: d.sticker }] : [];
@@ -80,10 +116,21 @@ async function refresh(): Promise<void> {
     const pageIds = new Set(all.pages.map((p) => p.id));
     const lost = all.placements.filter((p) => !pageIds.has(p.pageId) && !isSurface(p.pageId));
     const placements = all.placements.filter((p) => !lost.includes(p));
-    publish({ status: "ready", stickers, drawer, pages: all.pages, placements });
+    const snap = opened(
+      {
+        status: "ready",
+        stickers,
+        drawer,
+        albums: sortedAlbums(all.albums),
+        allPages: all.pages,
+        placements,
+      },
+      state.chosen,
+    );
+    publish(snap ?? { status: "error" });
     if (lost.length > 0)
       await forgetPlacements(
-        await dbPromise(),
+        db,
         lost.map((p) => p.id),
       );
   } catch {
@@ -124,7 +171,10 @@ export const stickerStore = {
   // The stickers the album starts with, stuck one after another on its first page.
   // by page: the first page's stickers, then a new page's (each on its left half, where a phone
   // looks first)
+  // (into the first album: it is opened first)
   seedSamples: async (pages: readonly (readonly Sticker[])[]): Promise<void> => {
+    const first = ready()?.albums[0];
+    if (first) await stickerStore.openAlbum(first.id);
     for (const [i, samples] of pages.entries()) {
       const pageId = crypto.randomUUID();
       for (const [j, sticker] of samples.entries()) {
@@ -157,7 +207,7 @@ export const stickerStore = {
   ): Promise<void> => {
     const snap = ready();
     if (!snap || snap.placements.some((p) => p.stickerId === stickerId)) return;
-    const ids = { page: crypto.randomUUID(), placement: crypto.randomUUID() };
+    const ids = { page: crypto.randomUUID(), placement: crypto.randomUUID(), album: snap.album.id };
     const auto = autoPlace(
       snap.pages,
       snap.placements,
@@ -175,18 +225,16 @@ export const stickerStore = {
           pageId: target,
           z: topZ(snap.placements, target) + 1,
         },
-        newPage: existing ? undefined : { id: ids.page, order: nextPageOrder(snap.pages) },
+        newPage: existing
+          ? undefined
+          : { id: ids.page, order: nextPageOrder(snap.pages), albumId: ids.album },
       };
     };
     const { placement, newPage } =
       "near" in at
         ? { placement: auto.placement, newPage: auto.newPage ?? undefined }
         : atPoint(at.pageId, at.change);
-    publish({
-      ...snap,
-      pages: newPage ? [...snap.pages, newPage] : snap.pages,
-      placements: [...snap.placements, placement],
-    });
+    publish({ ...withPage(snap, newPage), placements: [...snap.placements, placement] });
     events.emit({ type: "sticker.placed", stickerId });
     await savePlacement(await dbPromise(), placement, newPage);
   },
@@ -224,7 +272,9 @@ export const stickerStore = {
     const current = snap?.placements.find((p) => p.id === placementId);
     if (!snap || !current) return;
     const newPage =
-      pageId === null ? { id: crypto.randomUUID(), order: nextPageOrder(snap.pages) } : undefined;
+      pageId === null
+        ? { id: crypto.randomUUID(), order: nextPageOrder(snap.pages), albumId: snap.album.id }
+        : undefined;
     const target = newPage?.id ?? pageId ?? current.pageId;
     const next = {
       ...applyChange(current, change),
@@ -232,8 +282,7 @@ export const stickerStore = {
       z: topZ(snap.placements, target) + 1,
     };
     publish({
-      ...snap,
-      pages: newPage ? [...snap.pages, newPage] : snap.pages,
+      ...withPage(snap, newPage),
       placements: snap.placements.map((p) => (p.id === placementId ? next : p)),
     });
     events.emit({ type: "sticker.placed", stickerId: current.stickerId });
@@ -254,6 +303,29 @@ export const stickerStore = {
     if (await deleteEmptyPage(await dbPromise(), pageId)) await refresh();
   },
 
+  // Another album out of the stand, laid open on the desk (the open one goes back).
+  openAlbum: async (albumId: string): Promise<void> => {
+    const snap = ready();
+    if (!snap || snap.album.id === albumId) return;
+    const next = opened(snap, albumId);
+    if (next?.album.id !== albumId) return;
+    state.chosen = albumId;
+    publish(next);
+    events.emit({ type: "album.opened", albumId });
+    await settings.set("album", albumId);
+  },
+
+  // A new album (empty) after the others, opened at once; none once the stand is full.
+  addAlbum: async (): Promise<void> => {
+    const snap = ready();
+    const album = snap ? newAlbum(snap.albums, crypto.randomUUID(), todayLocal()) : null;
+    if (!snap || !album) return;
+    publish({ ...snap, albums: [...snap.albums, album] });
+    events.emit({ type: "album.added", albumId: album.id });
+    await addAlbum(await dbPromise(), album);
+    await stickerStore.openAlbum(album.id);
+  },
+
   exportBackup: async (): Promise<string> =>
     serializeBackup(await readAll(await dbPromise()), new Date()),
 
@@ -261,7 +333,10 @@ export const stickerStore = {
     const parsed = await parseBackup(text);
     if (!parsed.ok) return parsed;
     const db = await dbPromise();
-    const plan = planMerge(await readAll(db), parsed.data);
+    const plan = planMerge(await readAll(db), parsed.data, {
+      id: crypto.randomUUID(),
+      created: todayLocal(),
+    });
     await applyMerge(db, plan);
     await refresh();
     return { ok: true, stickers: plan.stickers.length, skipped: parsed.skipped };
