@@ -3,7 +3,6 @@ import { DONE, chooseFlow, sampleStickers, type TutorialState } from "../../core
 import { events } from "../../data/events.ts";
 import { settings, stickerStore, type Ready } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
-import { DEBUG_BUILD } from "../debug-build.ts";
 import { feedback } from "../feedback.ts";
 
 // The first time through: which flow (core/flows.ts) and how far it has got. It moves on by the
@@ -112,7 +111,7 @@ const readyStore = (): Promise<Ready> =>
   });
 
 export function startTutorial(arrivedByLink: boolean): void {
-  if (DEBUG_BUILD && testFlag("skip-tutorial")) {
+  if (__DEBUG__ && testFlag("skip-tutorial")) {
     publish(DONE, false);
     return;
   }

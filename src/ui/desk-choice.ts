@@ -1,7 +1,6 @@
 import { settings } from "../data/sticker-store.ts";
 import { hasWebGL } from "../data/platform.ts";
 import { testFlag } from "../data/test-flags.ts";
-import { DEBUG_BUILD } from "./debug-build.ts";
 
 // Which desk the album lies on: the 3D one (the room), or the flat 2D one for a device that
 // cannot draw the room (no WebGL) or was found too slow to, even drawn lighter (remembered, so
@@ -49,7 +48,7 @@ export function chooseDesk(search: string): void {
     return;
   }
   // the tests of the flat desk ask for it
-  if (asked.has("flat") || (DEBUG_BUILD && testFlag("flat-desk")) || !hasWebGL()) {
+  if (asked.has("flat") || (__DEBUG__ && testFlag("flat-desk")) || !hasWebGL()) {
     publish("flat");
     return;
   }

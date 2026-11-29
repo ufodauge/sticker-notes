@@ -1,11 +1,27 @@
 import babel from "@rolldown/plugin-babel";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
-import { defineConfig } from "vite-plus";
+import { defineConfig, loadEnv, type Plugin } from "vite-plus";
 
 // GitHub Pages project sites live under "/<repo>/": set BASE_PATH at build time.
 // The service worker scope follows `base`, so both stay in sync.
 const base = process.env.BASE_PATH ?? "/";
+
+// `__DEBUG__` (src/env.d.ts): whether the build carries the debug menu. The dev server does, and
+// so does a build made with VITE_DEBUG=1 (the e2e build); a plain `vp build` (the deploy) does
+// not. Written into every module as a literal, so `__DEBUG__ ? lazy(…) : null` drops the debug
+// chunks and words from a plain build wherever it stands.
+const debugFlag: Plugin = {
+  name: "debug-flag",
+  config: (_, { mode }) => ({
+    define: {
+      __DEBUG__: JSON.stringify(
+        mode === "development" ||
+          (process.env.VITE_DEBUG ?? loadEnv(mode, process.cwd(), "VITE_").VITE_DEBUG) === "1",
+      ),
+    },
+  }),
+};
 
 export default defineConfig({
   base,
@@ -71,6 +87,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    debugFlag,
     react(),
     babel({ presets: [reactCompilerPreset({ panicThreshold: "all_errors" })] }),
     VitePWA({

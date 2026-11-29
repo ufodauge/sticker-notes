@@ -72,7 +72,7 @@ type Props = {
 // debug builds: the controls, and where things are for the tests (the build flag is written out
 // here, not taken from debug-build.ts: this module is its own chunk, loaded by a dynamic import,
 // and only a flag written out here is folded for it, so a production build leaves them out)
-const DEBUG_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1";
+const DEBUG_BUILD = __DEBUG__;
 
 const clockHour = () => daylight.get().minutes / 60;
 

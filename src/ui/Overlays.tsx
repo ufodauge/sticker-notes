@@ -18,7 +18,6 @@ import { PeopleDialog } from "./dialogs/people/PeopleDialog.tsx";
 import { PrintDialog } from "./dialogs/print/PrintDialog.tsx";
 import { PrinterCopy } from "./dialogs/print/Sheets.tsx";
 import { QrDialog } from "./dialogs/QrDialog.tsx";
-import { DEBUG_BUILD } from "./debug-build.ts";
 import { feedback } from "./feedback.ts";
 import { flowPanel } from "./flows/flow-panel.ts";
 import { giveBack } from "./give-back.ts";
@@ -28,12 +27,10 @@ import { Toast } from "./Toast.tsx";
 import { Tutorial } from "./tutorial/Tutorial.tsx";
 import { makesAtOnce, tutorial } from "./tutorial/tutorial-store.ts";
 
-// Debug builds only: the flow view (the build flag is written out here so that a production
-// build leaves the panel's chunk out, as main.tsx does for the sample page).
-const FlowPanel =
-  import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1"
-    ? lazy(() => import("./flows/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
-    : null;
+// Debug builds only: the flow view (a plain build leaves the panel's chunk out)
+const FlowPanel = __DEBUG__
+  ? lazy(() => import("./flows/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
+  : null;
 
 type Props = {
   readonly ready: Ready | null;
@@ -157,7 +154,7 @@ export function Overlays({ ready, app, dispatch, actions }: Props) {
       {overlay.kind === "people" && (
         <PeopleDialog key={opened} stickers={stickers} focus={overlay.focus} onClose={close} />
       )}
-      {DEBUG_BUILD && overlay.kind === "debug" && <DebugDialog key={opened} onClose={close} />}
+      {__DEBUG__ && overlay.kind === "debug" && <DebugDialog key={opened} onClose={close} />}
       {ready && overlay.kind === "drawer" && (
         <DrawerDialog key={opened} stickers={ready.drawer} onClose={close} />
       )}
