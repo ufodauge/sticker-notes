@@ -6,6 +6,8 @@ import { edgeOf } from "./helpers.ts";
 test("300 stickers: import, 26 pages, drag stays smooth", async ({ page }) => {
   test.setTimeout(60_000);
   const json = await bigBackup(300, 60);
+  // one hour, so the stickers' shine is the same each run
+  await page.clock.setFixedTime(new Date("2026-11-26T17:30:00"));
   await page.goto("/");
   await page.getByRole("button", { name: "メニュー" }).click();
   const ti = Date.now();

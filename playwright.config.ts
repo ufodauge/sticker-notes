@@ -33,7 +33,18 @@ export default defineConfig({
       name: "chromium-perf",
       testMatch: /scale\.spec/,
       dependencies: ["chromium", "webkit"],
-      use: { ...devices["Pixel 7"] },
+      use: {
+        ...devices["Pixel 7"],
+        // a window Chromium takes for hidden is throttled to a few frames a second (2 runs in 5
+        // here measured ~350 ms a frame, the app unchanged)
+        launchOptions: {
+          args: [
+            "--disable-renderer-backgrounding",
+            "--disable-background-timer-throttling",
+            "--disable-backgrounding-occluded-windows",
+          ],
+        },
+      },
     },
     {
       name: "webkit-perf",
