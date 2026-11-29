@@ -19,7 +19,7 @@ plan.md のマイルストーンごとの状態。「実機」は自動テスト
 
 ## 方向性
 
-- 2026-11-28: 今の仕様をよくする方を進める(別の方向は `docs/direction.md` に備えとして残す)。残りの改善は `docs/improvements.md`
+- 2026-11-28: 今の仕様をよくする方を進める(別の方向は `docs/direction.md` に備えとして残す)。残りの改善は `docs/improvements.md`、コードの整理は `docs/refactor-plan.md`
 
 ## 網点(ディザ)
 
