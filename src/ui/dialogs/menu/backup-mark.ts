@@ -1,34 +1,28 @@
 import type { SettingValue } from "../../../data/settings.ts";
 import { settings } from "../../../data/sticker-store.ts";
+import { createStore } from "../../store.ts";
 
 const REMIND_EVERY = 10;
 
 type Mark = SettingValue<"backup"> | null;
-type Listener = () => void;
-
-const state: { mark: Mark; loaded: boolean; listeners: Set<Listener> } = {
-  mark: null,
-  loaded: false,
-  listeners: new Set(),
-};
+const store = createStore<Mark>(null);
+// read from the settings when first looked at
+const loading = { started: false };
 
 export const backupMarkCache = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    if (!state.loaded) {
-      state.loaded = true;
+  subscribe: (l: () => void): (() => void) => {
+    const stop = store.subscribe(l);
+    if (!loading.started) {
+      loading.started = true;
       void settings
         .get("backup")
         .catch(() => null)
-        .then((m) => backupMarkCache.set(m));
+        .then(store.set);
     }
-    return () => state.listeners.delete(l);
+    return stop;
   },
-  get: (): Mark => state.mark,
-  set: (m: Mark): void => {
-    state.mark = m;
-    state.listeners.forEach((l) => l());
-  },
+  get: store.get,
+  set: store.set,
 };
 
 export function backupDue(receivedCount: number, mark: Mark): boolean {

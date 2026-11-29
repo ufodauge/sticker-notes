@@ -1,28 +1,22 @@
 import { settings } from "../data/sticker-store.ts";
+import { createStore } from "./store.ts";
 
 // Whether the album makes its paper sounds: on unless turned off in the menu.
 
-type Listener = () => void;
-const state = { on: true, listeners: new Set<Listener>() };
+const store = createStore(true);
 
 void settings
   .get("sound")
   .then((on) => {
-    if (on === null || on === state.on) return;
-    state.on = on;
-    state.listeners.forEach((l) => l());
+    if (on !== null) store.set(on);
   })
   .catch(() => {});
 
 export const soundPref = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): boolean => state.on,
+  subscribe: store.subscribe,
+  get: store.get,
   set: (on: boolean): void => {
-    state.on = on;
-    state.listeners.forEach((l) => l());
+    store.set(on);
     void settings.set("sound", on).catch(() => {});
   },
 };
