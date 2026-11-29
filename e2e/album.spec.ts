@@ -94,7 +94,7 @@ test("backup export → import into a fresh browser", async ({ page, browser }) 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "バックアップ" }).click();
   const json = await readFile(await (await download).path(), "utf8");
-  expect(JSON.parse(json)).toMatchObject({ format: "sticker-notes-backup", version: 2 });
+  expect(JSON.parse(json)).toMatchObject({ format: "sticker-notes-backup", version: 3 });
 
   const fresh = await browser.newContext();
   const p2 = await fresh.newPage();

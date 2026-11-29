@@ -230,7 +230,7 @@ export function albumPageBox(): {
 // Each spread prints as two A4 sheets, its left half and its right half, each at the album's own
 // scale; a sticker across the spine is on both, cut at the edge of each (as on the paper).
 export function layoutAlbum(
-  pages: readonly Page[],
+  pages: readonly Pick<Page, "id" | "order">[],
   placements: readonly Placement[],
 ): readonly Sheet[] {
   const box = albumPageBox();

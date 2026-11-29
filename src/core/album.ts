@@ -11,9 +11,33 @@ const DEFAULT_SCALE = 2;
 
 const unit = v.pipe(v.number(), v.minValue(0), v.maxValue(1));
 
-export const PageSchema = v.object({
+export const LocalDateSchema = v.pipe(v.string(), v.regex(/^\d{4}-\d{2}-\d{2}$/));
+
+// The albums stand in the book stand on the desk, each its own pages; one lies open at a time.
+// Their covers are of a few cloths, the colours fixed here (the stand holds as many as there are).
+export const ALBUM_COVERS = {
+  navy: "#34475f",
+  brick: "#7a3b3b",
+  moss: "#3f6b4a",
+  violet: "#6b5a8a",
+  ochre: "#b0813a",
+} as const;
+export type Cover = keyof typeof ALBUM_COVERS;
+const COVER_IDS = Object.keys(ALBUM_COVERS) as readonly Cover[];
+export const ALBUM_LIMIT = COVER_IDS.length;
+
+export const AlbumSchema = v.object({
+  id: v.pipe(v.string(), v.minLength(1)),
+  cover: v.picklist(COVER_IDS),
+  order: v.pipe(v.number(), v.finite()),
+  // the day it was begun
+  created: LocalDateSchema,
+});
+
+const PageSchema = v.object({
   id: v.pipe(v.string(), v.minLength(1)),
   order: v.pipe(v.number(), v.finite()),
+  albumId: v.pipe(v.string(), v.minLength(1)),
 });
 
 export const PlacementSchema = v.object({
@@ -27,9 +51,49 @@ export const PlacementSchema = v.object({
   z: v.pipe(v.number(), v.finite()),
 });
 
+export type Album = v.InferOutput<typeof AlbumSchema>;
 export type Page = v.InferOutput<typeof PageSchema>;
 export type Placement = v.InferOutput<typeof PlacementSchema>;
 export type Scale = Placement["scale"];
+
+type Ordered = { readonly order: number };
+
+export function sortedAlbums(albums: readonly Album[]): readonly Album[] {
+  return albums.toSorted((a, b) => a.order - b.order);
+}
+
+// a new album's cloth: one not on the stand yet, or (all taken) the next round
+export function nextCover(albums: readonly Album[]): Cover {
+  const used = new Set(albums.map((a) => a.cover));
+  return (
+    COVER_IDS.find((c) => !used.has(c)) ?? COVER_IDS[albums.length % COVER_IDS.length] ?? "navy"
+  );
+}
+
+// a new album, after the others; none once the stand is full
+export function newAlbum(albums: readonly Album[], id: string, created: string): Album | null {
+  if (albums.length >= ALBUM_LIMIT) return null;
+  return { id, cover: nextCover(albums), order: nextOrder(albums), created };
+}
+
+// the album lying open: the one chosen, while it is there; else the first
+export function currentAlbum(albums: readonly Album[], chosen: string | null): Album | undefined {
+  return albums.find((a) => a.id === chosen) ?? sortedAlbums(albums)[0];
+}
+
+// Before there were albums, every page was the one album's: the album they all go into.
+export function intoFirstAlbum(
+  pages: readonly Omit<Page, "albumId">[],
+  id: string,
+  created: string,
+): { readonly album: Album; readonly pages: readonly Page[] } {
+  const album = newAlbum([], id, created) ?? { id, cover: "navy", order: 0, created };
+  return { album, pages: pages.map((p) => ({ ...p, albumId: id })) };
+}
+
+function nextOrder(items: readonly Ordered[]): number {
+  return items.reduce((o, p) => Math.max(o, p.order), -1) + 1;
+}
 
 export function snapScale(raw: number): Scale {
   return Math.min(4, Math.max(1, Math.round(raw))) as Scale;
@@ -47,10 +111,10 @@ export function topZ(placements: readonly Placement[], pageId: string): number {
 }
 
 export function nextPageOrder(pages: readonly Page[]): number {
-  return pages.reduce((o, p) => Math.max(o, p.order), -1) + 1;
+  return nextOrder(pages);
 }
 
-export function sortedPages(pages: readonly Page[]): readonly Page[] {
+export function sortedPages<P extends Ordered>(pages: readonly P[]): readonly P[] {
   return pages.toSorted((a, b) => a.order - b.order);
 }
 
@@ -77,11 +141,12 @@ export type AutoPlace = {
   readonly placement: Placement;
 };
 
+// `pages`: the open album's (a page made is that album's: `ids.album`)
 export function autoPlace(
   pages: readonly Page[],
   placements: readonly Placement[],
   sticker: string,
-  ids: { readonly page: string; readonly placement: string },
+  ids: { readonly page: string; readonly placement: string; readonly album: string },
   preferred?: string,
 ): AutoPlace {
   const freeSlot = (page: Page | undefined) => {
@@ -94,7 +159,7 @@ export function autoPlace(
   };
   const found =
     freeSlot(pages.find((p) => p.id === preferred)) ?? freeSlot(sortedPages(pages).at(-1));
-  const newPage = found ? null : { id: ids.page, order: nextPageOrder(pages) };
+  const newPage = found ? null : { id: ids.page, order: nextPageOrder(pages), albumId: ids.album };
   const pageId = found?.page.id ?? ids.page;
   const c = slotCenter(found?.slot ?? 0);
   const j = jitter(sticker);

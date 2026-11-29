@@ -1,5 +1,11 @@
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Page, Placement } from "../core/album.ts";
+import {
+  openDB,
+  type DBSchema,
+  type IDBPDatabase,
+  type IDBPTransaction,
+  type StoreNames,
+} from "idb";
+import { intoFirstAlbum, type Album, type Page, type Placement } from "../core/album.ts";
 import type { BackupSticker, MergePlan, StickerOrigin } from "../core/backup.ts";
 
 export type { StickerOrigin };
@@ -12,7 +18,8 @@ type SettingRecord = { readonly key: string; readonly value: unknown };
 
 interface StickerDb extends DBSchema {
   stickers: { key: string; value: StickerRecord; indexes: { byAdded: number } };
-  pages: { key: string; value: Page; indexes: { byOrder: number } };
+  albums: { key: string; value: Album; indexes: { byOrder: number } };
+  pages: { key: string; value: Page; indexes: { byOrder: number; byAlbum: string } };
   placements: {
     key: string;
     value: Placement;
@@ -24,23 +31,48 @@ interface StickerDb extends DBSchema {
 export type Db = IDBPDatabase<StickerDb>;
 
 const DB_NAME = "sticker-notes";
-const DB_VERSION = 2;
-const ALBUM = ["stickers", "pages", "placements"] as const;
+// 3: albums (each page an album's)
+const DB_VERSION = 3;
+const ALBUM = ["stickers", "albums", "pages", "placements"] as const;
+
+type Upgrade = IDBPTransaction<StickerDb, StoreNames<StickerDb>[], "versionchange">;
+
+// Albums came in version 3: one album is made, and every page there was goes into it (a new
+// database starts with that one album, empty).
+async function fileIntoFirstAlbum(tx: Upgrade): Promise<void> {
+  const pages = tx.objectStore("pages");
+  const before = await pages.getAll();
+  const first = intoFirstAlbum(before, crypto.randomUUID(), todayLocal());
+  await Promise.all([
+    tx.objectStore("albums").add(first.album),
+    ...first.pages.map((p) => pages.put(p)),
+  ]);
+}
 
 export function openStickerDb(): Promise<Db> {
   return openDB<StickerDb>(DB_NAME, DB_VERSION, {
-    upgrade(db, oldVersion) {
-      if (oldVersion >= 1) return;
-      const stickers = db.createObjectStore("stickers", { keyPath: "id" });
-      stickers.createIndex("byAdded", "addedSeq");
-      const pages = db.createObjectStore("pages", { keyPath: "id" });
-      pages.createIndex("byOrder", "order");
-      const placements = db.createObjectStore("placements", { keyPath: "id" });
-      placements.createIndex("byPage", "pageId");
-      placements.createIndex("byStickerId", "stickerId", { unique: true });
-      db.createObjectStore("settings", { keyPath: "key" });
+    upgrade(db, oldVersion, _newVersion, tx) {
+      if (oldVersion < 1) {
+        const stickers = db.createObjectStore("stickers", { keyPath: "id" });
+        stickers.createIndex("byAdded", "addedSeq");
+        const pages = db.createObjectStore("pages", { keyPath: "id" });
+        pages.createIndex("byOrder", "order");
+        const placements = db.createObjectStore("placements", { keyPath: "id" });
+        placements.createIndex("byPage", "pageId");
+        placements.createIndex("byStickerId", "stickerId", { unique: true });
+        db.createObjectStore("settings", { keyPath: "key" });
+      }
+      if (oldVersion < 3) {
+        db.createObjectStore("albums", { keyPath: "id" }).createIndex("byOrder", "order");
+        tx.objectStore("pages").createIndex("byAlbum", "albumId");
+        void fileIntoFirstAlbum(tx);
+      }
     },
   });
+}
+
+export async function addAlbum(db: Db, album: Album): Promise<void> {
+  await db.add("albums", album);
 }
 
 export type AddResult =
@@ -106,13 +138,15 @@ export async function savePlacement(db: Db, placement: Placement, newPage?: Page
   await tx.done;
 }
 
+// an empty page goes, unless it is the last of its album
 export async function deleteEmptyPage(db: Db, pageId: string): Promise<boolean> {
   const tx = db.transaction(["pages", "placements"], "readwrite");
-  const [onPage, pages] = await Promise.all([
+  const [onPage, page] = await Promise.all([
     tx.objectStore("placements").index("byPage").count(pageId),
-    tx.objectStore("pages").count(),
+    tx.objectStore("pages").get(pageId),
   ]);
-  const ok = onPage === 0 && pages > 1;
+  const inAlbum = page ? await tx.objectStore("pages").index("byAlbum").count(page.albumId) : 0;
+  const ok = onPage === 0 && inAlbum > 1;
   if (ok) await tx.objectStore("pages").delete(pageId);
   await tx.done;
   return ok;
@@ -120,6 +154,7 @@ export async function deleteEmptyPage(db: Db, pageId: string): Promise<boolean> 
 
 export type AllData = {
   readonly stickers: readonly StickerRecord[];
+  readonly albums: readonly Album[];
   readonly pages: readonly Page[];
   readonly placements: readonly Placement[];
 };
@@ -131,13 +166,14 @@ export async function forgetPlacements(db: Db, ids: readonly string[]): Promise<
 
 export async function readAll(db: Db): Promise<AllData> {
   const tx = db.transaction(ALBUM, "readonly");
-  const [stickers, pages, placements] = await Promise.all([
+  const [stickers, albums, pages, placements] = await Promise.all([
     tx.objectStore("stickers").index("byAdded").getAll(),
+    tx.objectStore("albums").index("byOrder").getAll(),
     tx.objectStore("pages").index("byOrder").getAll(),
     tx.objectStore("placements").getAll(),
   ]);
   await tx.done;
-  return { stickers, pages, placements };
+  return { stickers, albums, pages, placements };
 }
 
 export async function applyMerge(db: Db, plan: MergePlan): Promise<void> {
@@ -147,6 +183,7 @@ export async function applyMerge(db: Db, plan: MergePlan): Promise<void> {
   const base = last?.value.addedSeq ?? 0;
   await Promise.all([
     ...plan.stickers.map((s, i) => stickers.put({ ...s, addedSeq: base + i + 1 })),
+    ...plan.albums.map((a) => tx.objectStore("albums").put(a)),
     ...plan.pages.map((p) => tx.objectStore("pages").put(p)),
     ...plan.placements.map((p) => tx.objectStore("placements").put(p)),
   ]);

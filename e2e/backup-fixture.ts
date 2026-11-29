@@ -1,7 +1,9 @@
-import { autoPlace, type Page, type Placement } from "../src/core/album.ts";
+import { autoPlace, type Album, type Page, type Placement } from "../src/core/album.ts";
 import { serializeBackup, type BackupSticker } from "../src/core/backup.ts";
 import { encodeBody, stickerIdOf } from "../src/core/payload.ts";
 import { rng } from "../src/core/testing/fixtures.ts";
+
+const ALBUM: Album = { id: "backup-album", cover: "navy", order: 0, created: "2026-11-23" };
 
 export async function bigBackup(count: number, placed: number): Promise<string> {
   const r = rng(77);
@@ -35,15 +37,22 @@ export async function bigBackup(count: number, placed: number): Promise<string> 
   // the rest are laid out page after page, as sticking them one by one would
   const laidOut = stickers.slice(placed).reduce(
     (acc, s, i) => {
-      const r = autoPlace(acc.pages, acc.placements, s.id, { page: `pa${i}`, placement: `pb${i}` });
+      const r = autoPlace(acc.pages, acc.placements, s.id, {
+        page: `pa${i}`,
+        placement: `pb${i}`,
+        album: ALBUM.id,
+      });
       return {
         pages: r.newPage ? [...acc.pages, r.newPage] : acc.pages,
         placements: [...acc.placements, r.placement],
       };
     },
-    { pages: placed > 0 ? [{ id: "p1", order: 0 }] : ([] as Page[]), placements: dense },
+    {
+      pages: placed > 0 ? [{ id: "p1", order: 0, albumId: ALBUM.id }] : ([] as Page[]),
+      placements: dense,
+    },
   );
-  return serializeBackup({ stickers, ...laidOut }, new Date());
+  return serializeBackup({ stickers, albums: [ALBUM], ...laidOut }, new Date());
 }
 
 // Stickers with no placement: a backup of a pocket.

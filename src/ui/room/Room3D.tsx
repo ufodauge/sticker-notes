@@ -27,7 +27,8 @@ import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scen
 import styles from "./Room3D.module.css";
 
 // The three-dimensional desk: the album's desk (`/`, unless the device cannot draw it well:
-// desk-choice.ts; `?room` asks for it outright). The album on it is the real one: its open spread
+// desk-choice.ts; `?room` asks for it outright). The book stand holds a spine for each album;
+// tapped, that album is laid open on the desk (the open one goes back). The open album's spread
 // is painted on the 3D pages; tapped, the camera comes down over it and the 2D album is laid over
 // it to work on (peel, stick, turn), until a tap beside it (or a pinch) goes back to the desk. The
 // drawer and the pocket on the desk are the real ones too, and so are the toolbar and all that
@@ -161,6 +162,8 @@ export function Room3D({ steady, onTooSlow }: Props) {
     const r = createRoom(host, {
       light,
       onAlbum: () => setZoom("going"),
+      onSpine: (albumId) => void stickerStore.openAlbum(albumId),
+      onNewAlbum: () => void stickerStore.addAlbum(),
       onReady: reveal,
       onDrawer: () => {
         if (holds("drawer")) dispatch({ type: "open", overlay: { kind: "drawer" } });

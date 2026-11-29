@@ -1,17 +1,24 @@
 import * as v from "valibot";
 import { describe, expect, test } from "vite-plus/test";
 import {
+  ALBUM_LIMIT,
+  AlbumSchema,
   PAGE_ASPECT,
   PAGE_CAPACITY,
   PlacementSchema,
   applyChange,
   autoPlace,
   bringToFront,
+  currentAlbum,
+  intoFirstAlbum,
+  newAlbum,
+  nextCover,
   nextPageOrder,
   sortedPages,
   topZ,
   normalizeRotation,
   snapScale,
+  type Album,
   type Page,
   type Placement,
 } from "./album.ts";
@@ -24,6 +31,7 @@ function fill(n: number) {
       const r = autoPlace(acc.pages, acc.placements, sid(i + 1), {
         page: `p${i}`,
         placement: `x${i}`,
+        album: "A",
       });
       return {
         pages: r.newPage ? [...acc.pages, r.newPage] : acc.pages,
@@ -36,8 +44,8 @@ function fill(n: number) {
 
 describe("auto placement", () => {
   test("the first sticker creates the first page", () => {
-    const r = autoPlace([], [], sid(1), { page: "p", placement: "x" });
-    expect(r.newPage).toEqual({ id: "p", order: 0 });
+    const r = autoPlace([], [], sid(1), { page: "p", placement: "x", album: "A" });
+    expect(r.newPage).toEqual({ id: "p", order: 0, albumId: "A" });
     expect(r.placement).toMatchObject({ pageId: "p", scale: 2, z: 1 });
   });
 
@@ -57,7 +65,7 @@ describe("auto placement", () => {
   test("a freed slot on the last page is filled first", () => {
     const { pages, placements } = fill(3);
     const without = placements.filter((p) => p.id !== "x1");
-    const r = autoPlace(pages, without, sid(99), { page: "n", placement: "y" });
+    const r = autoPlace(pages, without, sid(99), { page: "n", placement: "y", album: "A" });
     expect(r.newPage).toBeNull();
     expect(Math.floor(r.placement.x * 6)).toBe(1);
   });
@@ -66,9 +74,15 @@ describe("auto placement", () => {
     const { pages, placements } = fill(PAGE_CAPACITY + 1);
     const first = pages[0]?.id ?? "";
     const without = placements.filter((p) => p.id !== "x4");
-    const r = autoPlace(pages, without, sid(99), { page: "n", placement: "y" }, first);
+    const r = autoPlace(pages, without, sid(99), { page: "n", placement: "y", album: "A" }, first);
     expect(r.placement.pageId).toBe(first);
-    const full = autoPlace(pages, placements, sid(98), { page: "n", placement: "z" }, first);
+    const full = autoPlace(
+      pages,
+      placements,
+      sid(98),
+      { page: "n", placement: "z", album: "A" },
+      first,
+    );
     expect(full.placement.pageId).toBe(pages[1]?.id);
   });
 
@@ -102,8 +116,8 @@ describe("album helpers", () => {
   test("nextPageOrder", () => {
     expect(
       nextPageOrder([
-        { id: "a", order: 0 },
-        { id: "b", order: 1 },
+        { id: "a", order: 0, albumId: "A" },
+        { id: "b", order: 1, albumId: "A" },
       ]),
     ).toBe(2);
   });
@@ -136,9 +150,9 @@ describe("album details", () => {
 
   test("sortedPages orders by order without mutating the input", () => {
     const pages: Page[] = [
-      { id: "c", order: 5 },
-      { id: "a", order: 1 },
-      { id: "b", order: 3 },
+      { id: "c", order: 5, albumId: "A" },
+      { id: "a", order: 1, albumId: "A" },
+      { id: "b", order: 3, albumId: "A" },
     ];
     expect(sortedPages(pages).map((p) => p.id)).toEqual(["a", "b", "c"]);
     expect(pages.map((p) => p.id)).toEqual(["c", "a", "b"]);
@@ -155,15 +169,15 @@ describe("album details", () => {
   });
 
   test("a new sticker goes on top of its own page only", () => {
-    const pages: Page[] = [{ id: "p", order: 0 }];
+    const pages: Page[] = [{ id: "p", order: 0, albumId: "A" }];
     const ps = [placement({ pageId: "other", z: 9 }), placement({ id: "2", pageId: "p", z: 2 })];
-    const r = autoPlace(pages, ps, sid(7), { page: "n", placement: "y" });
+    const r = autoPlace(pages, ps, sid(7), { page: "n", placement: "y", album: "A" });
     expect(r.placement.z).toBe(3);
   });
 
   test("slots taken on earlier pages do not block the last page", () => {
     const { pages, placements } = fill(PAGE_CAPACITY + 1);
-    const r = autoPlace(pages, placements, sid(99), { page: "n", placement: "y" });
+    const r = autoPlace(pages, placements, sid(99), { page: "n", placement: "y", album: "A" });
     expect(r.newPage).toBeNull();
     expect(r.placement.pageId).toBe(pages[1]?.id);
     expect(Math.floor(r.placement.x * 6)).toBe(1);
@@ -172,16 +186,16 @@ describe("album details", () => {
 
   test("the last page is the one with the highest order, not the last in the array", () => {
     const pages: Page[] = [
-      { id: "late", order: 7 },
-      { id: "early", order: 1 },
+      { id: "late", order: 7, albumId: "A" },
+      { id: "early", order: 1, albumId: "A" },
     ];
-    const r = autoPlace(pages, [], sid(1), { page: "n", placement: "y" });
+    const r = autoPlace(pages, [], sid(1), { page: "n", placement: "y", album: "A" });
     expect(r.placement.pageId).toBe("late");
     expect(r.newPage).toBeNull();
   });
 
   test("a sticker at the far edge occupies the last slot", () => {
-    const pages: Page[] = [{ id: "p", order: 0 }];
+    const pages: Page[] = [{ id: "p", order: 0, albumId: "A" }];
     const full = Array.from({ length: PAGE_CAPACITY - 1 }, (_, i) =>
       placement({
         id: `s${i}`,
@@ -190,12 +204,13 @@ describe("album details", () => {
       }),
     );
     const edge = placement({ id: "edge", x: 1, y: 1 });
-    const r = autoPlace(pages, [...full, edge], sid(1), { page: "n", placement: "y" });
-    expect(r.newPage).toEqual({ id: "n", order: 1 });
+    const r = autoPlace(pages, [...full, edge], sid(1), { page: "n", placement: "y", album: "A" });
+    expect(r.newPage).toEqual({ id: "n", order: 1, albumId: "A" });
   });
 
   test("jitter is deterministic from the sticker id and moves the slot centre", () => {
-    const place = (id: string) => autoPlace([], [], id, { page: "p", placement: "x" }).placement;
+    const place = (id: string) =>
+      autoPlace([], [], id, { page: "p", placement: "x", album: "A" }).placement;
     const hi = place(`ff${"00".repeat(15)}`.padEnd(32, "0"));
     expect(hi.x).toBeCloseTo(1 / 12 + 0.015, 6);
     expect(hi.y).toBeCloseTo(1 / 8 - 0.025, 6);
@@ -208,7 +223,11 @@ describe("album details", () => {
   });
 
   test("a non-hex id still gives finite coordinates", () => {
-    const p = autoPlace([], [], "zz".repeat(16), { page: "p", placement: "x" }).placement;
+    const p = autoPlace([], [], "zz".repeat(16), {
+      page: "p",
+      placement: "x",
+      album: "A",
+    }).placement;
     expect(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.rotation)).toBe(true);
     expect(p.rotation).toBe(-8);
   });
@@ -239,5 +258,55 @@ describe("album details", () => {
     expect(normalizeRotation(0)).toBe(0);
     expect(normalizeRotation(12.34)).toBe(12.3);
     expect(normalizeRotation(-725)).toBe(-5);
+  });
+});
+
+describe("albums", () => {
+  const albums = (n: number): Album[] =>
+    Array.from({ length: n }).reduce<Album[]>((all, _, i) => {
+      const a = newAlbum(all, `a${i}`, "2026-11-29");
+      return a ? [...all, a] : all;
+    }, []);
+
+  test("a new album comes after the others, in a cloth not on the stand yet", () => {
+    const [first, second] = albums(2);
+    expect(first).toEqual({ id: "a0", cover: "navy", order: 0, created: "2026-11-29" });
+    expect(second).toMatchObject({ id: "a1", cover: "brick", order: 1 });
+    expect(new Set(albums(ALBUM_LIMIT).map((a) => a.cover)).size).toBe(ALBUM_LIMIT);
+    albums(ALBUM_LIMIT).forEach((a) => expect(v.is(AlbumSchema, a)).toBe(true));
+  });
+
+  test("the stand holds so many: no album past the limit", () => {
+    const full = albums(ALBUM_LIMIT + 2);
+    expect(full).toHaveLength(ALBUM_LIMIT);
+    expect(newAlbum(full, "x", "2026-11-29")).toBeNull();
+  });
+
+  test("a cloth given up is taken again first", () => {
+    const [a, , c] = albums(3) as [Album, Album, Album];
+    expect(nextCover([a, c])).toBe("brick");
+  });
+
+  test("the open album is the one chosen while it is there, else the first", () => {
+    const [a, b] = albums(2) as [Album, Album];
+    const shuffled = [b, a];
+    expect(currentAlbum(shuffled, "a1")).toBe(b);
+    expect(currentAlbum(shuffled, "gone")).toBe(a);
+    expect(currentAlbum(shuffled, null)).toBe(a);
+    expect(currentAlbum([], null)).toBeUndefined();
+  });
+
+  test("before albums, every page goes into the first album, kept as it was", () => {
+    const before = [
+      { id: "p2", order: 4 },
+      { id: "p1", order: 1 },
+    ];
+    const r = intoFirstAlbum(before, "first", "2026-11-29");
+    expect(r.album).toEqual({ id: "first", cover: "navy", order: 0, created: "2026-11-29" });
+    expect(r.pages).toEqual([
+      { id: "p2", order: 4, albumId: "first" },
+      { id: "p1", order: 1, albumId: "first" },
+    ]);
+    expect(intoFirstAlbum([], "first", "2026-11-29").pages).toEqual([]);
   });
 });

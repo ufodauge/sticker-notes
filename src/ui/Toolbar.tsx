@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react";
+import { ALBUM_COVERS } from "../core/album.ts";
 import type { Ready } from "../data/sticker-store.ts";
+import { AlbumChooser } from "./album/AlbumChooser.tsx";
 import { PageIndicator } from "./album/PageIndicator.tsx";
 import common from "./common.module.css";
 import { debug } from "./debug.ts";
@@ -14,12 +16,14 @@ type Props = {
   readonly ready: Ready | null;
   readonly onCreate: () => void;
   readonly onOpen: (kind: "print" | "menu" | "debug") => void;
+  // the albums chosen from the page tag (the flat desk: the 3D one has its book stand)
+  readonly albums?: boolean;
 };
 
 // The toolbar: things lying on the desk (the 2D desk and the 3D one alike), no bar of its own.
 // The page in view, then create, print and the menu as pixel-art stickers. Along the top, or the
 // bottom on a phone.
-export function Toolbar({ ready, onCreate, onOpen }: Props) {
+export function Toolbar({ ready, onCreate, onOpen, albums }: Props) {
   const debugOn = useSyncExternalStore(debug.subscribe, () => debug.get().on);
   const answering = useSyncExternalStore(giveBack.subscribe, giveBack.get) !== null;
   const seenMaterials = useSyncExternalStore(materialsSeen.subscribe, materialsSeen.get);
@@ -29,7 +33,12 @@ export function Toolbar({ ready, onCreate, onOpen }: Props) {
   const count = ready?.stickers.length ?? 0;
   return (
     <nav className={styles.toolbar} aria-label={t.app.toolbar} data-toolbar="">
-      <PageIndicator count={Math.max(1, ready?.pages.length ?? 0)} />
+      <PageIndicator
+        count={Math.max(1, ready?.pages.length ?? 0)}
+        cover={ready ? ALBUM_COVERS[ready.album.cover] : undefined}
+      >
+        {albums && ready && <AlbumChooser albums={ready.albums} album={ready.album} />}
+      </PageIndicator>
       <button
         type="button"
         className={`${common.icon} ${styles.beater}`}

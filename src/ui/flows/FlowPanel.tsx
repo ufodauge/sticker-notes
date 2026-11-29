@@ -25,6 +25,9 @@ function sample(type: EventType): AppEvent {
       return { type, stickerId: "debug", met: 1 + Math.floor(Math.random() * 9) };
     case "page.turned":
       return { type, spread: 1 };
+    case "album.added":
+    case "album.opened":
+      return { type, albumId: "debug" };
     default:
       return { type };
   }
