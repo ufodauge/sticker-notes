@@ -19,6 +19,12 @@ const RETIRED = [
   "チュートリアルを閉じる",
   "?samples",
   "飾りの帳面",
+  "lightAt",
+  "DaylightLayer",
+  "light-style",
+  "plant.svg",
+  "植物の影",
+  "日だまり",
 ];
 const SAYS_REMOVED = /削除|廃止|やめた|消した/;
 

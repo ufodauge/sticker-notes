@@ -1,98 +1,7 @@
 import { describe, expect, test } from "vite-plus/test";
-import {
-  lightAt,
-  phaseOf,
-  roomLightAt,
-  sunAt,
-  type Light,
-  type RoomLight,
-  type Weather,
-} from "./daylight.ts";
+import { roomLightAt, sunAt, type RoomLight, type Weather } from "./daylight.ts";
 
 const at = (h: number, m = 0) => h * 60 + m;
-const phase = (minutes: number) => phaseOf(lightAt(minutes), minutes);
-
-describe("lightAt", () => {
-  test("night: the lamp on, the room dim, no sun", () => {
-    const l = lightAt(at(23));
-    expect(l.lamp).toBe(1);
-    expect(l.sun).toBe(0);
-    expect(l.dim).toBeGreaterThan(0.4);
-    expect(lightAt(at(3))).toEqual(l);
-  });
-
-  test("morning sun comes low from the left; evening sun low from the right, warm", () => {
-    const morning = lightAt(at(6, 30));
-    expect(morning).toMatchObject({ sun: 1, sunX: -1, lamp: 0 });
-    expect(morning.length).toBeGreaterThan(0.8);
-    const evening = lightAt(at(17, 30));
-    expect(evening).toMatchObject({ sun: 1, sunX: 1, warm: 1, length: 1 });
-  });
-
-  test("midday is plain daylight: nothing at all", () => {
-    expect(lightAt(at(12))).toEqual({
-      sun: 0,
-      sunX: 0,
-      length: 0,
-      warm: 0,
-      dim: 0,
-      lamp: 0,
-    });
-  });
-
-  test("the light drifts minute by minute, never jumping, and wraps round midnight", () => {
-    const keys: (keyof Light)[] = ["sun", "sunX", "length", "warm", "dim", "lamp"];
-    const worst = Array.from({ length: 24 * 60 }, (_, m) => {
-      const a = lightAt(m);
-      const b = lightAt(m + 1);
-      return Math.max(...keys.map((k) => Math.abs(a[k] - b[k])));
-    }).reduce((x, y) => Math.max(x, y));
-    expect(worst).toBeLessThan(0.025);
-    expect(lightAt(-60)).toEqual(lightAt(at(23)));
-    expect(lightAt(at(24) + 30)).toEqual(lightAt(30));
-  });
-
-  test("every value stays within its range", () => {
-    for (let m = 0; m < 24 * 60; m += 7) {
-      const l = lightAt(m);
-      for (const v of [l.sun, l.length, l.warm, l.dim, l.lamp]) {
-        expect(v).toBeGreaterThanOrEqual(0);
-        expect(v).toBeLessThanOrEqual(1);
-      }
-      expect(Math.abs(l.sunX)).toBeLessThanOrEqual(1);
-    }
-  });
-});
-
-describe("phaseOf", () => {
-  test("names the part of the day", () => {
-    expect(phase(at(7))).toBe("morning");
-    expect(phase(at(12))).toBe("day");
-    expect(phase(at(17, 30))).toBe("evening");
-    expect(phase(at(21))).toBe("night");
-    expect(phase(at(2))).toBe("night");
-  });
-
-  test("the device's clock alone decides it, at any minute of those parts", () => {
-    expect(phase(at(7))).toBe("morning");
-    expect(phase(at(12, 30))).toBe("day");
-    expect(phase(at(17, 40))).toBe("evening");
-    expect(phase(at(22))).toBe("night");
-  });
-
-  test("it moves on with the clock: evening at 18:00, night an hour later", () => {
-    expect(phase(at(18))).toBe("evening");
-    expect(phase(at(19))).toBe("night");
-  });
-
-  test("midday's day light lays nothing over the desk; the evening's does", () => {
-    const midday = lightAt(at(12, 30));
-    expect(phaseOf(midday, at(12, 30))).toBe("day");
-    expect(Math.max(midday.sun, midday.dim, midday.warm, midday.lamp)).toBe(0);
-    const evening = lightAt(at(17, 30));
-    expect(evening.sun).toBeGreaterThan(0.5);
-  });
-});
 
 const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
@@ -174,6 +83,19 @@ describe("roomLightAt", () => {
     expect(dawn.sky[0]).toBeGreaterThan(dawn.sky[2]);
     expect(noon.sky[2]).toBeGreaterThan(noon.sky[0]);
     expect(dawn.warm).toBeGreaterThan(noon.warm);
+  });
+
+  test("the morning sun comes from the left, the evening's from the right, warm when low", () => {
+    const morning = roomLightAt(at(7), 11, "clear");
+    const noon = roomLightAt(at(12), 11, "clear");
+    const evening = roomLightAt(at(16, 15), 11, "clear");
+    expect(morning.sunX).toBeLessThan(-0.5);
+    expect(evening.sunX).toBeGreaterThan(0.5);
+    expect(morning.sun).toBeGreaterThan(0);
+    expect(evening.sun).toBeGreaterThan(0);
+    expect(evening.length).toBeGreaterThan(noon.length);
+    expect(evening.warm).toBeGreaterThan(0.5);
+    expect(noon.warm).toBeLessThan(0.1);
   });
 
   test("cloud dims the sun and greys the sky, and softens the shadows", () => {

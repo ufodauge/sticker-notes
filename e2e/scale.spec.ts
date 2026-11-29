@@ -3,15 +3,9 @@ import { expect, test } from "@playwright/test";
 import { bigBackup } from "./backup-fixture.ts";
 import { edgeOf } from "./helpers.ts";
 
-test("300 stickers: import, 26 pages, drag stays smooth", async ({ page }, info) => {
+test("300 stickers: import, 26 pages, drag stays smooth", async ({ page }) => {
   test.setTimeout(60_000);
   const json = await bigBackup(300, 60);
-  // Chromium: the evening, with the most light laid over the desk (sun, blind, plant, warmth).
-  // WebKit: midday, with none. WebKit here composites without a GPU, and any layer over the whole
-  // screen costs it a few hundred ms per drag that an iPhone (compositing on its GPU) does not
-  // pay; the evening on a real iPhone is on the device checklist in docs/progress.md.
-  const hour = info.project.name.startsWith("webkit") ? "12:30" : "17:30";
-  await page.clock.setFixedTime(new Date(`2026-11-26T${hour}:00`));
   await page.goto("/");
   await page.getByRole("button", { name: "メニュー" }).click();
   const ti = Date.now();

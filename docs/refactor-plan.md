@@ -5,9 +5,8 @@
 ## 構造の課題
 
 - `App.tsx`(平らな机)と `Room3D.tsx`(3D の机)が同じ外枠(ストア、エラー表示、reducer、ツールバー、Overlays、ポケット、画像のドロップ)を二重に持つ
-- `ui/scene/` は平らな机のもの。ただし `clock.ts` は共通、`frame.ts` は `album/carry.ts` が使う。名前もぶつかる(`scene/Room.tsx` は 2D の光、`room/` は 3D の机、`ui/Desk.tsx` は選び分け)
+- `ui/scene/` は平らな机のもの。ただし `clock.ts` は共通、`frame.ts` は `album/carry.ts` が使う。名前のぶつかり(`scene/Room.tsx` と `room/`)は、2D の光の層ごと `scene/Room.tsx` を消してなくなった(`ui/Desk.tsx` は選び分け)
 - `room/room-scene.ts` が約 1500 行、ほぼ一つの関数の中(カメラ、部屋、グリッド、本立て、光、天気、にじみ、選択、ドラッグ、描画ループ)
-- 光の計算が二つ(`lightAt` と `roomLightAt`)。3D の机でもシールの光沢は `lightAt` で、部屋の光と合っていない
 - 3D の代わりの形(コードで描く机・PC など)が、アセット生成スクリプトと二重
 - `feedback.landed()` を 3D の机が差分で読んでいる(出来事は `events` に流す決まりに反する)
 - 小さなストアの同じ書き方が 15 か所以上
@@ -28,7 +27,7 @@
 5. 3D の場面の純粋な計算を関数の外へ出し、単体テスト
 6. `room-scene.ts` を部品に分け、変化があるときだけ描く(電池のため)。代わりの形は箱一つに
 7. 二つの机の共通の外枠 `DeskShell`。3D の時刻・天気を時計のストアへ。`feedback.landed` を `AppEvent` に
-8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机の光の層(窓の光、植物の影、夕暮れ・夜の色)は消す(2026-11-29 オーナー決定)。シールの光沢だけ `roomLightAt` から
+8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した(オーナー決定)。シールの光沢だけ `roomLightAt` から — 済み
 9. ディレクトリの移動(app / shared / album / things / desk2d / room / debug)。ファイルの移動だけを一つずつ
 10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)
 

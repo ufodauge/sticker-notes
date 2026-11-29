@@ -1,33 +1,30 @@
-import { lightAt, phaseOf, type Light, type Phase } from "../../core/daylight.ts";
+import { roomLightAt } from "../../core/daylight.ts";
 import { createStore } from "../store.ts";
 
-// The hour on the device's clock, which alone decides the light on the desk. It moves on by
-// itself each minute. Debug builds can set another hour to look at (`debug` only).
+// The hour on the device's clock, which alone decides the light (the 3D room's, and the stickers'
+// shine on either desk). It moves on by itself each minute. Debug builds can set another hour to
+// look at (`debug` only).
 
-type Daylight = { readonly minutes: number; readonly light: Light; readonly phase: Phase };
+type Daylight = { readonly minutes: number };
 
 const nowMinutes = () => {
   const d = new Date();
   return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
 };
 
-const make = (minutes: number): Daylight => {
-  const light = lightAt(minutes);
-  return { minutes, light, phase: phaseOf(light, minutes) };
-};
-
-const store = createStore(make(nowMinutes()));
+const store = createStore<Daylight>({ minutes: nowMinutes() });
 const state: { shifted: number | null } = { shifted: null };
 
 function publish(): void {
-  const next = make(state.shifted ?? nowMinutes());
-  // shiny stickers anywhere (the pocket, dialogs) catch the same light
+  const minutes = state.shifted ?? nowMinutes();
+  // shiny stickers anywhere (the album, the pocket, dialogs) catch the room's light: the sun this
+  // month under a clear sky (core/daylight.ts), its side, and its warmth low in the sky
+  const light = roomLightAt(minutes, new Date().getMonth() + 1, "clear");
   const root = document.documentElement.style;
-  const { light } = next;
   root.setProperty("--light-x", (light.sunX * light.sun).toFixed(3));
   root.setProperty("--glint", Math.max(light.sun, light.lamp * 0.8).toFixed(3));
   root.setProperty("--warm", light.warm.toFixed(3));
-  store.set(next);
+  store.set({ minutes });
 }
 
 export const daylight = {

@@ -21,6 +21,22 @@
   block-size: max(100cqh, calc(var(--pw) * 7));
 }
 
+/* wood: grain in plain gradients (an SVG noise filter here re-rendered on every repaint over it) */
+.wood {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    repeating-linear-gradient(
+      179deg,
+      rgb(var(--wood-grain-light) / 0.05) 0 3px,
+      transparent 3px 17px,
+      rgb(var(--wood-grain-dark) / 0.05) 17px 18px,
+      transparent 18px 31px
+    ),
+    linear-gradient(170deg, var(--wood-light), var(--wood) 60%, var(--wood-dark));
+}
+
 /* the album lies in the middle of the desk, in a box the size of the screen; only the book itself
    takes touches, so the desk around it can be reached */
 .album {
