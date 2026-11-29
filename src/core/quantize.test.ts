@@ -5,6 +5,7 @@ import { PIXEL_COUNT, type Sticker } from "./payload.ts";
 import {
   exactPaletteMatch,
   hasTransparency,
+  pickCandidates,
   quantizeDistinct,
   quantize,
   rankPalettes,
@@ -627,5 +628,42 @@ describe("filter palettes", () => {
     const img = paint(grayscale.id, indices, null);
     expect(exactPaletteMatch(img)?.paletteId).toBe(grayscale.id);
     expect(PALETTES[rankPalettes(img)[0]?.paletteId ?? 0]?.kind).toBe("natural");
+  });
+});
+
+describe("pickCandidates", () => {
+  const photo = () => {
+    const r = rng(7);
+    return image32((p) => [
+      ((p % 32) * 8 + r() * 30) % 256,
+      (Math.floor(p / 32) * 8 + r() * 30) % 256,
+      120 + r() * 60,
+      255,
+    ]);
+  };
+
+  test("the one that came out first, then other natural palettes, then one filter", () => {
+    const ranked = rankPalettes(photo());
+    const first = ranked[0]?.paletteId ?? -1;
+    const picked = pickCandidates(ranked, first);
+    expect(picked).toHaveLength(4);
+    expect(picked[0]?.paletteId).toBe(first);
+    expect(new Set(picked.map((c) => c.paletteId)).size).toBe(4);
+    const kinds = picked.map((c) => PALETTES[c.paletteId]?.kind);
+    expect(kinds).toEqual(["natural", "natural", "natural", "filter"]);
+  });
+
+  test("the others are drawn from the best of the ranking", () => {
+    const ranked = rankPalettes(photo());
+    const natural = ranked.filter((c) => PALETTES[c.paletteId]?.kind === "natural");
+    const top = new Set(natural.slice(0, 9).map((c) => c.paletteId));
+    for (const c of pickCandidates(ranked, natural[0]?.paletteId ?? -1).slice(0, 3))
+      expect(top.has(c.paletteId)).toBe(true);
+  });
+
+  test("a palette chosen out of order (an exact match) still comes first", () => {
+    const ranked = rankPalettes(photo());
+    const last = ranked.findLast((c) => PALETTES[c.paletteId]?.kind === "natural");
+    expect(pickCandidates(ranked, last?.paletteId ?? -1)[0]).toBe(last);
   });
 });
