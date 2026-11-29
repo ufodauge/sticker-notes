@@ -1,10 +1,4 @@
-import {
-  useReducer,
-  useRef,
-  useSyncExternalStore,
-  type PointerEvent,
-  type WheelEvent,
-} from "react";
+import { useReducer, useRef, type PointerEvent, type WheelEvent } from "react";
 import { SURFACES } from "../../core/surface.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
@@ -12,15 +6,15 @@ import { Album } from "../album/Album.tsx";
 import { deskProbe } from "../album/carry.ts";
 import { pagePosition } from "../album/page-position.ts";
 import { Pocket } from "../album/Pocket.tsx";
-import { initialState, reducer, type AppAction } from "../app-state.ts";
+import type { AppAction } from "../app-state.ts";
 import common from "../common.module.css";
-import { finishLeaving, imageDrop, openCreate, pocketOf } from "../desk-actions.ts";
+import { finishLeaving, pocketOf } from "../desk-actions.ts";
+import { DeskShell, type Desk } from "../DeskShell.tsx";
 import { putInDrawer } from "../drawer.ts";
 import { feedback } from "../feedback.ts";
 import { debugText, t } from "../messages.ts";
 import { Overlays } from "../Overlays.tsx";
 import { daylight } from "../scene/clock.ts";
-import { Toolbar } from "../Toolbar.tsx";
 import { anchors } from "../tutorial/anchors.ts";
 import { contentOf } from "./room-content.ts";
 import { createRoom, type Room, type ScreenBox, type Weather } from "./room-scene.ts";
@@ -127,7 +121,12 @@ const spanOf = (p: Pinch["points"]): number => {
   return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
 };
 
-export function Room3D({ steady, onTooSlow }: Props) {
+export function Room3D(props: Props) {
+  return <DeskShell>{(desk) => <Room {...props} desk={desk} />}</DeskShell>;
+}
+
+function Room({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) {
+  const { ready, stickers, app, dispatch, highlight } = desk;
   const room = useRef<Room | null>(null);
   const pinch = useRef<Pinch>({ points: new Map(), start: 0 });
   const [c, set] = useReducer(
@@ -146,10 +145,6 @@ export function Room3D({ steady, onTooSlow }: Props) {
   const [zoom, setZoom] = useReducer((_: Zoom, next: Zoom) => next, "desk");
   // the room shown whole (its files loaded); until then only the album, on a plain desk
   const [shown, reveal] = useReducer(() => true, false);
-  const [app, dispatch] = useReducer(reducer, initialState);
-  const snap = useSyncExternalStore(stickerStore.subscribe, stickerStore.getSnapshot);
-  const { highlight } = useSyncExternalStore(feedback.subscribe, feedback.get);
-  const [dropping, setDropping] = useReducer((_: boolean, next: boolean) => next, false);
 
   // the scene lives as long as its box; rebuilt lighter if asked
   const mount = (host: HTMLDivElement | null) => {
@@ -307,11 +302,6 @@ export function Room3D({ steady, onTooSlow }: Props) {
     room.current?.setEditing(s.editing);
   };
 
-  if (snap.status === "error") {
-    return <p className={`${common.warn} ${styles.error}`}>{t.app.storageUnavailable}</p>;
-  }
-  const ready = snap.status === "ready" ? snap : null;
-  const stickers = ready?.stickers ?? [];
   // a sticker stuck on the desk, selected: its bar shows from afar too (the album has none there)
   const deskOf = (placementId: string | null) =>
     ready?.placements.find((p) => p.id === placementId && p.pageId === SURFACES.desk.id);
@@ -334,9 +324,8 @@ export function Room3D({ steady, onTooSlow }: Props) {
       className={styles.page}
       data-room-zoom={zoom}
       data-room-ready={ready && shown ? "" : undefined}
-      data-dropping={dropping || undefined}
       ref={liftSelected}
-      {...imageDrop(setDropping, (file) => openCreate(dispatch, stickers, { file }))}
+      {...desk.drop}
     >
       <div key={light ? "light" : "full"} ref={mount} className={styles.stage} />
       {ready && zoom !== "desk" && (
@@ -375,11 +364,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
           )}
         </div>
       )}
-      <Toolbar
-        ready={ready}
-        onCreate={() => openCreate(dispatch, stickers)}
-        onOpen={(kind) => dispatch({ type: "open", overlay: { kind } })}
-      />
+      {desk.toolbar}
       {/* the corner away from the toolbar: the warning and the controls (folded away by default,
           so the desk's front, the drawer, can be seen on a small screen) */}
       <div className={styles.corner} hidden={zoom !== "desk"}>

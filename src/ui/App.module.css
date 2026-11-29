@@ -20,10 +20,6 @@
   min-inline-size: 0;
 }
 
-.error {
-  padding: var(--space-6);
-}
-
 .main[data-dropping] {
   outline: 2px dashed var(--ink);
   outline-offset: -8px;

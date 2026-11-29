@@ -12,10 +12,6 @@
   outline-offset: -8px;
 }
 
-.error {
-  padding: var(--space-6);
-}
-
 .stage {
   position: absolute;
   inset: 0;
