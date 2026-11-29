@@ -28,7 +28,7 @@
 5. 3D の場面の純粋な計算を関数の外へ出し、単体テスト
 6. `room-scene.ts` を部品に分け、変化があるときだけ描く(電池のため)。代わりの形は箱一つに
 7. 二つの机の共通の外枠 `DeskShell`。3D の時刻・天気を時計のストアへ。`feedback.landed` を `AppEvent` に
-8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机の光の層を残すかはオーナーが決める
+8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机の光の層(窓の光、植物の影、夕暮れ・夜の色)は消す(2026-11-29 オーナー決定)。シールの光沢だけ `roomLightAt` から
 9. ディレクトリの移動(app / shared / album / things / desk2d / room / debug)。ファイルの移動だけを一つずつ
 10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)
 
