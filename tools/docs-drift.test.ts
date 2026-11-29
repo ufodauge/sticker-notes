@@ -25,6 +25,8 @@ const RETIRED = [
   "plant.svg",
   "植物の影",
   "日だまり",
+  "作り物の友だち",
+  "pocketFromFriend",
 ];
 const SAYS_REMOVED = /削除|廃止|やめた|消した/;
 

@@ -25,14 +25,14 @@ describe("tutorial", () => {
     expect(chooseFlow({ saved, stickers: 9, arrivedByLink: true })).toBe(saved);
   });
 
-  test("the samples are real stickers, each in another material, from no one", () => {
-    const { pages, friend } = sampleStickers();
-    // two on the first page, one waiting on the second for the turn, and one to arrive
+  test("the samples are real stickers, each in another material", () => {
+    const pages = sampleStickers();
+    // two on the first page, one waiting on the second for the turn
     expect(pages.map((p) => p.map((s) => s.material?.kind))).toEqual([
       ["puffy", "holo"],
       ["glitter"],
     ]);
-    for (const s of [...pages.flat(), friend]) {
+    for (const s of pages.flat()) {
       const r = decodeBody(encodeBody(s));
       expect(r.ok && r.sticker).toEqual(s);
     }

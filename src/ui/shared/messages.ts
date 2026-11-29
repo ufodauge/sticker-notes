@@ -39,7 +39,7 @@ export const t = {
   tutorial: {
     "tutorial.start": {
       title: "シールの交換",
-      text: "自分のシールを押すと交換用の QR\n友だちのシールはポケットに",
+      text: "QR を読んだ人のポケットに届く\nもらったシールもポケットに",
       go: "閉じる",
     },
     "tutorial.received": {

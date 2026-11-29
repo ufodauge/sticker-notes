@@ -24,11 +24,3 @@ export async function seedSamples(pages: readonly (readonly Sticker[])[]): Promi
     }
   }
 }
-
-// the tutorial's friend's sticker into the pocket, received (it names no one); its ID
-export async function pocketFromFriend(sticker: Sticker): Promise<string> {
-  const body = encodeBody(sticker);
-  const id = await stickerIdOf(body);
-  await stickerStore.add(id, body, "received");
-  return id;
-}

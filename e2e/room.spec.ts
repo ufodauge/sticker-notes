@@ -371,7 +371,7 @@ test.describe("the first visit on the desk", () => {
       .toBeLessThan(8);
   }
 
-  test("the album beats from afar; close over it, the samples are peeled and the page turned; made, a friend's comes to the pocket", async ({
+  test("the album beats from afar; close over it, the samples are peeled and the page turned; made, one's own is shown as a QR", async ({
     page,
   }) => {
     // the whole first visit, with a 3D scene drawn all along
@@ -406,16 +406,21 @@ test.describe("the first visit on the desk", () => {
     await createButton(page).click();
     await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:making");
     await page.locator('input[type="file"]').setInputFiles("test/fixtures/sample.png");
-    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:pocket");
-    // close over the album, the 2D pocket lies at the corner with the friend's in it
-    await expect(pocketButton(page)).toHaveAccessibleName("ポケット(1枚)");
-    // from afar, the pocket on the desk beats
+    await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:give");
+    // nothing made up arrives in the pocket
+    await expect(pocketButton(page)).toHaveAccessibleName("ポケット(0枚)");
+    // from afar, the album beats again: one's own is on its page
     await page.mouse.click(8, 8);
     await expect(page.locator('[data-room-zoom="desk"]')).toHaveCount(1, { timeout: 10_000 });
-    await ringOver(page, "pocket");
-    await tap(page, "pocket");
-    await page.getByRole("button", { name: "シール を手に取る", exact: true }).click();
-    await page.getByRole("button", { name: "はがしてページに貼る" }).click();
+    await ringOver(page, "album");
+    await tap(page, "album");
+    await expect(page.locator('[data-room-zoom="close"]')).toHaveCount(1, { timeout: 10_000 });
+    // close over it, one's own beats; chosen, its QR button; shown, the last card
+    await expect(cue(page)).toBeVisible();
+    await page.getByRole("button", { name: "シール", exact: true }).click();
+    await page.getByRole("toolbar").getByRole("button", { name: "交換用のQR" }).click();
+    await expect(page.getByRole("dialog", { name: "交換用のQR" })).toBeVisible();
+    await page.keyboard.press("Escape");
     await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
   });
 });
