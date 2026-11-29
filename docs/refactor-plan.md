@@ -4,9 +4,7 @@
 
 ## 構造の課題
 
-- `App.tsx`(平らな机)と `Room3D.tsx`(3D の机)が同じ外枠(ストア、エラー表示、reducer、ツールバー、Overlays、ポケット、画像のドロップ)を二重に持つ
 - `ui/scene/` は平らな机のもの。ただし `clock.ts` は共通、`frame.ts` は `album/carry.ts` が使う。名前のぶつかり(`scene/Room.tsx` と `room/`)は、2D の光の層ごと `scene/Room.tsx` を消してなくなった(`ui/Desk.tsx` は選び分け)
-- `feedback.landed()` を 3D の机が差分で読んでいる(出来事は `events` に流す決まりに反する)
 - 小さなストアの同じ書き方が 15 か所以上
 
 ## 技術の見直し(結論)
@@ -24,9 +22,9 @@
 4. 済(2026-11-29): 小さなストアに共通の `createStore`
 5. 済(2026-11-29): 3D の場面の純粋な計算を関数の外へ出し、単体テスト(`room/layout.ts`、`room/camera-rig.ts`)
 6. 済(2026-11-29): `room-scene.ts` を部品(`room/parts/`)に分け、変化があるときだけ描く(電池のため)。代わりの形は箱に(`room/stand-ins.ts`)。`docs/room-3d.md` の「コードの分け方」
-7. 二つの机の共通の外枠 `DeskShell`。3D の時刻・天気を時計のストアへ。`feedback.landed` を `AppEvent` に
+7. 済(2026-11-29): 二つの机の共通の外枠 `DeskShell`(`ui/DeskShell.tsx`。Overlays は机ごとに置く: 3D の机は選んだシールの帯と捨てる動きを自分で決める)。時刻・月・天気を時計のストア(`ui/scene/clock.ts` の `daylight.shift`)へ。3D の机の別のつまみはなくし、デバッグメニューの一組だけに。シールの光沢も同じ月・天気に従う。シールが落ち着いたことは出来事 `sticker.landed` に(強調は `reactions.ts` が、3D の机の飛ぶ動きは `Room3D.tsx` が受ける)
 8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した(オーナー決定)。シールの光沢だけ `roomLightAt` から — 済み
 9. ディレクトリの移動(app / shared / album / things / desk2d / room / debug)。ファイルの移動だけを一つずつ
 10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)— 済み(種まきは `data/seed.ts`)
 
-複数のシール帳は 2026-11-29 に入った。5・6・8・10 は済んだ。次に 7、最後に 9。9 はほかと重ねない。
+複数のシール帳は 2026-11-29 に入った。5・6・7・8・10 は済んだ。最後に 9。9 はほかと重ねない。

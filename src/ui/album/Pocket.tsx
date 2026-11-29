@@ -1,6 +1,7 @@
 import { useRef, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { stickerStore, type StoredSticker } from "../../data/sticker-store.ts";
-import { feedback, type Highlight } from "../feedback.ts";
+import type { Highlight } from "../feedback.ts";
+import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { StickerView } from "../StickerView.tsx";
 import { carry, dropTarget, pageStickerSize } from "./carry.ts";
@@ -86,7 +87,7 @@ export function Pocket({ stickers, highlight, onOpen }: Props) {
         pageId: target.pageId ?? "",
         change: { x: target.x, y: target.y, scale: PLACED_SCALE, rotation: jumble(id, 16) },
       })
-      .then(() => feedback.landed(id, "lifted", null));
+      .then(() => events.emit({ type: "sticker.landed", stickerId: id, how: "lifted" }));
   };
 
   // a pull ends in a click on the pocket too; only a plain tap opens it

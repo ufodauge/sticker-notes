@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { Weather } from "../../core/daylight.ts";
+import type { Landing } from "../../core/events.ts";
 import type { Sticker } from "../../core/payload.ts";
 import { overAlbum, type ScreenBox } from "./camera-rig.ts";
 import { DESK, DESK_RECT, deskUV, ROOM } from "./layout.ts";
@@ -71,9 +72,9 @@ export type Room = {
   readonly flights: () => number;
   // the selected desk sticker (a placement's ID) is lifted a little
   readonly setSelected: (placementId: string | null) => void;
-  // a sticker has landed (feedback.ts): into the pocket from above, into the drawer, or pressed
-  // down on the desk; each a short flight or settling (none with reduced motion)
-  readonly landed: (effect: string, stickerId: string, sticker: Sticker | undefined) => void;
+  // a sticker has landed (the `sticker.landed` event): into the pocket from above, into the
+  // drawer, or pressed down on the desk; each a short flight or settling (none with reduced motion)
+  readonly landed: (how: Landing, stickerId: string, sticker: Sticker | undefined) => void;
   // a desk sticker thrown away: it hops into the drawer, then `done`
   readonly discard: (placementId: string, done: () => void) => void;
   // where a point of the screen lies on the desk's top, as on the flat desk (0..1 each way)
@@ -317,13 +318,13 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
       deskStickers.setSelected(id);
       changed();
     },
-    landed: (effect, stickerId, sticker) => {
+    landed: (how, stickerId, sticker) => {
       // out of sight (close over the album), or not drawn yet: nothing to see
       if (!reveal.shown() || rig.close() || reduced()) return;
-      if (effect === "pressed" || effect === "lifted") deskStickers.settleSticker(stickerId);
+      if (how === "pressed" || how === "lifted") deskStickers.settleSticker(stickerId);
       changed();
       if (!sticker) return;
-      if (effect === "pocket") {
+      if (how === "pocket") {
         // from above the top of the screen, in an arc, into the pocket
         deskStickers.fly({
           sticker,
@@ -335,7 +336,7 @@ export function createRoom(host: HTMLElement, options: RoomOptions): Room {
           spin: 0.9,
         });
       }
-      if (effect === "drawer" && !skipDrawer.delete(stickerId)) {
+      if (how === "drawer" && !skipDrawer.delete(stickerId)) {
         const from = book.position.clone().setY(DESK.top + 0.05);
         deskStickers.fly({ sticker, from, ...intoDrawer(), size: [0.17, 0.06], spin: 0.5 });
       }

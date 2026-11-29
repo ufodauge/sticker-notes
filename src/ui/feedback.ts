@@ -1,10 +1,10 @@
+import type { Landing } from "../core/events.ts";
 import { createStore } from "./store.ts";
 
+// the sticker last come to rest, and how (core/events.ts); each one told apart by its nonce
 export type Highlight = {
   readonly stickerId: string;
-  // pocket: dropped into the pocket; lifted: just put on a page, not yet pressed down
-  // drawer: put away in the desk's drawer
-  readonly effect: "arrive" | "wiggle" | "pocket" | "lifted" | "pressed" | "drawer";
+  readonly effect: Landing;
   readonly nonce: number;
 };
 
@@ -46,12 +46,9 @@ export const feedback = {
 
   toast: (t: Omit<Toast, "id"> | null): void => publish({ ...store.get(), toast: showToast(t) }),
 
-  landed: (stickerId: string, effect: Highlight["effect"], t: Omit<Toast, "id"> | null): void =>
-    publish({
-      ...store.get(),
-      highlight: { stickerId, effect, nonce: ++state.seq },
-      toast: t ? showToast(t) : store.get().toast,
-    }),
+  // a sticker come to rest (the `sticker.landed` event, ui/reactions.ts): shown where it is
+  highlight: (stickerId: string, effect: Landing): void =>
+    publish({ ...store.get(), highlight: { stickerId, effect, nonce: ++state.seq } }),
 
   stamp: (n: number): void => publish({ ...store.get(), stamp: { n, id: ++state.seq } }),
   // the stamp has faded away

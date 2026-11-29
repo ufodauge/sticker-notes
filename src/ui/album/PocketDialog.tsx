@@ -6,7 +6,7 @@ import { stickerStore, type StoredSticker } from "../../data/sticker-store.ts";
 import common from "../common.module.css";
 import { Dialog } from "../Dialog.tsx";
 import { useCloseDialog } from "../dialog-context.ts";
-import { feedback } from "../feedback.ts";
+import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { Backing } from "../Backing.tsx";
 import { StickerView } from "../StickerView.tsx";
@@ -99,7 +99,7 @@ function Hand({
       sticker.id,
       open === undefined ? { pageId: "", change: slotCenter(0) } : { near: open },
     );
-    feedback.landed(sticker.id, "lifted", null);
+    events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "lifted" });
     close();
   };
 
@@ -161,7 +161,7 @@ function Hand({
         pageId: target.pageId ?? "",
         change: { x: target.x, y: target.y, scale: PLACED_SCALE, rotation },
       })
-      .then(() => feedback.landed(sticker.id, "lifted", null));
+      .then(() => events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "lifted" }));
     close();
   };
 

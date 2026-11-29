@@ -68,8 +68,8 @@ export function Overlays({ ready, app, dispatch, actions }: Props) {
       const open = ready ? sortedPages(ready.pages)[pagePosition.spread()]?.id : undefined;
       void stickerStore
         .place(stickerId, { near: open })
-        .then(() => feedback.landed(stickerId, "arrive", null));
-    } else feedback.landed(stickerId, "wiggle", null);
+        .then(() => events.emit({ type: "sticker.landed", stickerId: stickerId, how: "arrive" }));
+    } else events.emit({ type: "sticker.landed", stickerId: stickerId, how: "wiggle" });
     // made to give back for one just received: its QR comes up at once
     const returnTo = overlay.kind === "create" ? overlay.returnTo : undefined;
     if (returnTo) dispatch({ type: "open", overlay: { kind: "qr", stickerId, returnTo } });

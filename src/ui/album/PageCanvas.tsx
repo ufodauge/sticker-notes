@@ -10,7 +10,8 @@ import {
 import { applyChange, type Placement } from "../../core/album.ts";
 import { nameOf } from "../sticker-name.ts";
 import { stickerStore, type StoredSticker } from "../../data/sticker-store.ts";
-import { feedback, type Highlight } from "../feedback.ts";
+import type { Highlight } from "../feedback.ts";
+import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { StickerView } from "../StickerView.tsx";
 import { carry, dropTarget } from "./carry.ts";
@@ -182,7 +183,7 @@ export function PageCanvas(props: Props) {
   const pressSticker = (stickerId: string) => {
     if (highlight?.effect !== "lifted" || highlight.stickerId !== stickerId) return;
     paperSound.stick();
-    feedback.landed(stickerId, "pressed", null);
+    events.emit({ type: "sticker.landed", stickerId: stickerId, how: "pressed" });
   };
 
   const onPointerDown = (p: Placement, s: StoredSticker) => (e: PointerEvent<HTMLElement>) => {
@@ -320,18 +321,18 @@ export function PageCanvas(props: Props) {
     if (target?.kind === "pocket") {
       void stickerStore
         .unplace(placement.id)
-        .then(() => feedback.landed(sticker.id, "pocket", null));
+        .then(() => events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "pocket" }));
       paperSound.stick();
       return;
     }
     if (target?.kind === "page") {
       void stickerStore
         .moveTo(placement.id, target.pageId, { x: target.x, y: target.y })
-        .then(() => feedback.landed(sticker.id, "pressed", null));
+        .then(() => events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "pressed" }));
       paperSound.stick();
       return;
     }
-    feedback.landed(sticker.id, "pressed", null);
+    events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "pressed" });
   };
 
   const finish = (e: PointerEvent<HTMLElement>, cancelled: boolean) => {

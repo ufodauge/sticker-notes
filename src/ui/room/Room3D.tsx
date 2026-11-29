@@ -1,5 +1,6 @@
 import { useReducer, useRef, type PointerEvent, type WheelEvent } from "react";
 import { SURFACES } from "../../core/surface.ts";
+import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
 import { Album } from "../album/Album.tsx";
@@ -11,7 +12,6 @@ import common from "../common.module.css";
 import { finishLeaving, pocketOf } from "../desk-actions.ts";
 import { DeskShell, type Desk } from "../DeskShell.tsx";
 import { putInDrawer } from "../drawer.ts";
-import { feedback } from "../feedback.ts";
 import { debugText, t } from "../messages.ts";
 import { Overlays } from "../Overlays.tsx";
 import { daylight } from "../scene/clock.ts";
@@ -68,7 +68,7 @@ const slidOnDesk = (placementId: string, at: { readonly u: number; readonly v: n
     s.status === "ready" ? s.placements.find((p) => p.id === placementId)?.stickerId : undefined;
   void stickerStore
     .update(placementId, { x: at.u, y: at.v, front: true })
-    .then(() => stickerId && feedback.landed(stickerId, "pressed", null));
+    .then(() => stickerId && events.emit({ type: "sticker.landed", stickerId, how: "pressed" }));
 };
 
 // seen from where: the whole desk, on the way down to the album, close over it, on the way back
@@ -117,6 +117,13 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
   const [editing, setEditing] = useReducer(flag, false);
   const editingNow = useRef(false);
   const [zoom, setZoom] = useReducer((_: Zoom, next: Zoom) => next, "desk");
+  // the same, for the scene's own callbacks (the tutorial's cues, the speed check) to read without
+  // the scene being rebuilt at each change
+  const zoomNow = useRef<Zoom>("desk");
+  const go = (next: Zoom) => {
+    zoomNow.current = next;
+    setZoom(next);
+  };
   // the room shown whole (its files loaded); until then only the album, on a plain desk
   const [shown, reveal] = useReducer(() => true, false);
 
@@ -125,7 +132,7 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
     if (!host) return undefined;
     const r = createRoom(host, {
       light,
-      onAlbum: () => setZoom("going"),
+      onAlbum: () => go("going"),
       onSpine: (albumId) => void stickerStore.openAlbum(albumId),
       onNewAlbum: () => void stickerStore.addAlbum(),
       onReady: reveal,
@@ -156,13 +163,10 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
     const stopStore = stickerStore.subscribe(show);
     const stopTurn = pagePosition.subscribe(show);
     show();
-    // what lands (feedback): the room shows it as a flight or a settling
-    const seen = { nonce: feedback.get().highlight?.nonce ?? 0 };
-    const stopFeedback = feedback.subscribe(() => {
-      const h = feedback.get().highlight;
-      if (!h || h.nonce === seen.nonce) return;
-      seen.nonce = h.nonce;
-      r.landed(h.effect, h.stickerId, stickerOf(h.stickerId));
+    // a sticker come to rest (the `sticker.landed` event): the room shows it as a flight or a
+    // settling
+    const stopLanding = events.on((e) => {
+      if (e.type === "sticker.landed") r.landed(e.how, e.stickerId, stickerOf(e.stickerId));
     });
     // a sticker carried over the desk's top is stuck where it is let go
     const stopProbe = deskProbe.set(r.deskPoint);
@@ -181,7 +185,7 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
       });
     // for the tutorial's cues: the album and the pocket, while the desk is seen from afar
     const fromAfar = (thing: "album" | "pocket", size: number) => () => {
-      const at = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      const at = zoomNow.current === "desk";
       const p = at ? r.where(thing) : null;
       return p ? new DOMRect(p.x - size / 2, p.y - size / 2, size, size) : null;
     };
@@ -194,7 +198,7 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
     const check = setTimeout(() => {
       const fps = r.fps();
       // not while close over the album (the scene built again would be back at the desk)
-      const afar = host.closest("[data-room-zoom]")?.getAttribute("data-room-zoom") === "desk";
+      const afar = zoomNow.current === "desk";
       if (fps >= 30 || !afar) return;
       if (steady) setSlow(true);
       else if (!light) setLight(true);
@@ -203,7 +207,7 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
     return () => {
       clearTimeout(check);
       stopClock();
-      stopFeedback();
+      stopLanding();
       stopProbe();
       unanchor.forEach((f) => f());
       stopStore();
@@ -220,8 +224,8 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
   const lay = (el: HTMLDivElement | null) => {
     if (!el) return undefined;
     const box = bookBox(el);
-    if (!box || !room.current?.zoomIn(box, () => setZoom("close"))) {
-      setZoom("desk");
+    if (!box || !room.current?.zoomIn(box, () => go("close"))) {
+      go("desk");
       return undefined;
     }
     const follow = () => {
@@ -242,9 +246,9 @@ function RoomDesk({ steady, onTooSlow, desk }: Props & { readonly desk: Desk }) 
 
   const leave = () => {
     if (zoom !== "close") return;
-    setZoom("leaving");
+    go("leaving");
     dispatch({ type: "select", placementId: null });
-    room.current?.zoomOut(() => setZoom("desk"));
+    room.current?.zoomOut(() => go("desk"));
   };
 
   // two fingers brought together over the album: back to the desk

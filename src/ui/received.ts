@@ -29,9 +29,8 @@ async function announceAdded(r: Exclude<Received, { kind: "invalid" }>): Promise
   // one thing to do next: make one back (the create button beats; giveBack)
   giveBack.set(r.stickerId);
   const who = snsHandle(r.sticker.snsKind, r.sticker.snsId);
-  feedback.landed(r.stickerId, "pocket", {
-    text: who ? t.feedback.receivedFrom(who) : t.feedback.receivedSome,
-  });
+  events.emit({ type: "sticker.landed", stickerId: r.stickerId, how: "pocket" });
+  feedback.toast({ text: who ? t.feedback.receivedFrom(who) : t.feedback.receivedSome });
 }
 
 export function reportReceived(r: Received): void {
@@ -43,7 +42,8 @@ export function reportReceived(r: Received): void {
       void announceAdded(r);
       return;
     case "duplicate":
-      feedback.landed(r.stickerId, "wiggle", { text: t.feedback.receivedDuplicate });
+      events.emit({ type: "sticker.landed", stickerId: r.stickerId, how: "wiggle" });
+      feedback.toast({ text: t.feedback.receivedDuplicate });
       return;
   }
 }

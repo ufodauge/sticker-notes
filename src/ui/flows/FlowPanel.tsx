@@ -21,6 +21,8 @@ function sample(type: EventType): AppEvent {
     case "sticker.pocketed":
     case "sticker.created":
       return { type, stickerId: "debug" };
+    case "sticker.landed":
+      return { type, stickerId: "debug", how: "pocket" };
     case "sticker.received":
       return { type, stickerId: "debug", met: 1 + Math.floor(Math.random() * 9) };
     case "page.turned":

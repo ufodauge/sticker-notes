@@ -6,7 +6,7 @@ import { stickerStore, type Ready, type StoredSticker } from "../../data/sticker
 import { carry, dropTarget } from "../album/carry.ts";
 import { paperSound } from "../album/paper-sound.ts";
 import { onEdge } from "../album/sticker-touch.ts";
-import { feedback } from "../feedback.ts";
+import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { StickerView } from "../StickerView.tsx";
 import styles from "./DeskTop.module.css";
@@ -139,14 +139,14 @@ function StickersOn(props: {
       paperSound.stick();
       void stickerStore
         .unplace(placement.id)
-        .then(() => feedback.landed(sticker.id, "pocket", null));
+        .then(() => events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "pocket" }));
       return;
     }
     if (target?.kind === "page") {
       paperSound.stick();
       void stickerStore
         .moveTo(placement.id, target.pageId, { x: target.x, y: target.y })
-        .then(() => feedback.landed(sticker.id, "pressed", null));
+        .then(() => events.emit({ type: "sticker.landed", stickerId: sticker.id, how: "pressed" }));
     }
   };
 
