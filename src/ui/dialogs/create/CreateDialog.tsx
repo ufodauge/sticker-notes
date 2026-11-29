@@ -1,4 +1,4 @@
-import { Check, Grid2x2, ImagePlus, Sparkles } from "lucide-react";
+import { ArrowRight, Check, Grid2x2, ImagePlus, SlidersHorizontal, Sparkles } from "lucide-react";
 import {
   useCallback,
   useReducer,
@@ -11,7 +11,7 @@ import Cropper, { type Area } from "react-easy-crop";
 import { MATERIAL_KINDS } from "../../../core/material.ts";
 import { PALETTES, type PaletteKind } from "../../../core/palette.ts";
 import type { PaletteCandidate } from "../../../core/quantize.ts";
-import { encodeBody, stickerIdOf } from "../../../core/payload.ts";
+import { encodeBody, stickerIdOf, type Sticker } from "../../../core/payload.ts";
 import { importPixelArt } from "../../../core/pixelart.ts";
 import { NO_SNS } from "../../../core/sns.ts";
 import { loadImageFile } from "../../../data/image.ts";
@@ -208,35 +208,86 @@ function Editor({ state, dispatch, onSaved }: EditorProps) {
   return (
     <div className={styles.wrap}>
       <div className={styles.editor}>
-        <div className={styles.preview}>
-          <span className={styles.previewArt}>
-            <StickerView sticker={d.sticker} scale={0} label={t.create.preview} />
-          </span>
-          {d.exact && (
-            <span className={styles.badge} title={t.create.exactMatch}>
-              <Check aria-hidden="true" size={14} strokeWidth={2} />
-              <span className={common.visuallyHidden}>{t.create.exactMatch}</span>
-            </span>
+        <div className={styles.compare}>
+          {state.source.art ? (
+            <img className={styles.original} src={state.source.url} alt={t.create.original} />
+          ) : (
+            <CropField state={state} dispatch={dispatch} />
           )}
+          <ArrowRight aria-hidden="true" className={styles.becomes} size={20} strokeWidth={1.5} />
+          <span className={styles.result}>
+            <StickerView sticker={d.sticker} scale={0} label={t.create.preview} />
+            {d.exact && (
+              <span className={styles.badge} title={t.create.exactMatch}>
+                <Check aria-hidden="true" size={14} strokeWidth={2} />
+                <span className={common.visuallyHidden}>{t.create.exactMatch}</span>
+              </span>
+            )}
+          </span>
         </div>
 
-        <div className={styles.controls}>
-          {!state.source.art && <CropField state={state} dispatch={dispatch} />}
-          <PaletteField d={d} dispatch={dispatch} />
-          <TransparentField d={d} dispatch={dispatch} />
-          {!state.source.art && <DitherField state={state} dispatch={dispatch} />}
-          <MaterialField state={state} d={d} dispatch={dispatch} />
-          {state.failed && <p className={common.warn}>{t.create.saveFailed}</p>}
-          <button
-            type="button"
-            className={common.primary}
-            disabled={state.saving}
-            onClick={() => void save()}
-          >
-            {t.create.submit}
-          </button>
-        </div>
+        <CandidateField d={d} dispatch={dispatch} />
+        <MaterialField state={state} d={d} dispatch={dispatch} />
+        <details className={styles.more}>
+          <summary className={styles.moreLabel}>
+            <SlidersHorizontal aria-hidden="true" size={16} strokeWidth={1.5} />
+            {t.create.more}
+          </summary>
+          <div className={styles.moreBody}>
+            <PaletteField d={d} dispatch={dispatch} />
+            <TransparentField d={d} dispatch={dispatch} />
+            {!state.source.art && <DitherField state={state} dispatch={dispatch} />}
+          </div>
+        </details>
+        {state.failed && <p className={common.warn}>{t.create.saveFailed}</p>}
+        <button
+          type="button"
+          className={common.primary}
+          disabled={state.saving}
+          onClick={() => void save()}
+        >
+          {t.create.submit}
+        </button>
       </div>
+    </div>
+  );
+}
+
+// the art drawn with a palette's colours, as a small picture for its choice
+const asSticker = (c: PaletteCandidate): Sticker => ({
+  paletteId: c.paletteId,
+  transparentIndex: c.transparentIndex,
+  snsKind: NO_SNS,
+  snsId: "",
+  pixels: c.result.indices,
+});
+
+// A few clearly different looks side by side; the full list of palettes is folded away below.
+function CandidateField({
+  d,
+  dispatch,
+}: {
+  readonly d: Derived;
+  readonly dispatch: (a: CreateAction) => void;
+}) {
+  return (
+    <div role="group" aria-label={t.create.candidates} className={styles.candidates}>
+      {d.candidates.map((c) => {
+        const name = PALETTES[c.paletteId]?.name ?? "";
+        return (
+          <button
+            key={c.paletteId}
+            type="button"
+            className={styles.candidate}
+            aria-pressed={c.paletteId === d.paletteId}
+            aria-label={name}
+            title={name}
+            onClick={() => dispatch({ type: "palette", paletteId: c.paletteId })}
+          >
+            <StickerView sticker={asSticker(c)} scale={0} label="" decorative />
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -270,7 +321,7 @@ function CropField({ state, dispatch }: Pick<EditorProps, "state" | "dispatch">)
           minZoom={1}
           maxZoom={8}
           aspect={1}
-          objectFit="contain"
+          objectFit="cover"
           onCropChange={({ x, y }) => setView({ x, y })}
           onZoomChange={(zoom) => setView({ zoom })}
           onInteractionStart={() => {
@@ -349,18 +400,7 @@ function PaletteGroup({
                 title={p.name}
                 onClick={() => dispatch({ type: "palette", paletteId: c.paletteId })}
               >
-                <StickerView
-                  sticker={{
-                    paletteId: c.paletteId,
-                    transparentIndex: c.transparentIndex,
-                    snsKind: NO_SNS,
-                    snsId: "",
-                    pixels: c.result.indices,
-                  }}
-                  scale={1}
-                  label=""
-                  decorative
-                />
+                <StickerView sticker={asSticker(c)} scale={1} label="" decorative />
                 {best && rank === 0 && (
                   <Sparkles
                     aria-hidden="true"
@@ -457,6 +497,9 @@ function MaterialField({
               onClick={() => dispatch({ type: "material", kind })}
             >
               <StickerView sticker={preview} scale={0} label="" decorative />
+              <span className={styles.materialName} aria-hidden="true">
+                {name}
+              </span>
               {isNew && (
                 <Sparkles
                   aria-hidden="true"

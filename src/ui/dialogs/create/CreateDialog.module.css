@@ -44,30 +44,64 @@
 }
 
 .editor {
+  /* the sticker's dots are shown this many screen pixels wide (whole numbers only) */
+  --k: 3;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
 }
 
-.preview {
+@container (min-inline-size: 340px) {
+  .editor {
+    --k: 4;
+  }
+}
+
+@container (min-inline-size: 460px) {
+  .editor {
+    --k: 5;
+  }
+}
+
+/* the photo and the sticker it became, side by side at the same size: the photo's square is the
+   sticker's art, dot for dot (the sticker adds its white edge around it) */
+.compare {
   position: sticky;
   inset-block-start: calc(-1 * var(--space-6));
   z-index: 1;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding-block: var(--space-3);
+  gap: var(--space-2);
+  padding-block: var(--space-2);
   background: var(--paper);
 }
 
-.previewArt canvas {
+.becomes {
+  flex: none;
+  color: var(--ink-soft);
+}
+
+.original {
+  inline-size: calc(32px * var(--k));
+  block-size: calc(32px * var(--k));
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.result {
+  position: relative;
+}
+
+.result canvas {
   display: block;
-  inline-size: calc(36px * 3);
-  block-size: calc(36px * 3);
+  inline-size: calc(36px * var(--k));
+  block-size: calc(36px * var(--k));
   image-rendering: pixelated;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .previewArt canvas {
+  .result canvas {
     animation: appear var(--t-med) var(--ease-out) both;
   }
 }
@@ -80,38 +114,16 @@
 }
 
 .badge {
-  align-self: flex-start;
+  position: absolute;
+  inset-block-start: -6px;
+  inset-inline-end: -6px;
   display: grid;
   place-items: center;
   inline-size: 20px;
   block-size: 20px;
   border: 1px solid var(--ink);
   border-radius: 50%;
-}
-
-.controls {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  min-inline-size: 0;
-}
-
-@container (min-inline-size: 560px) {
-  .editor {
-    flex-direction: row;
-    align-items: flex-start;
-  }
-  .preview {
-    inset-block-start: 0;
-  }
-  .previewArt canvas {
-    inline-size: calc(36px * 5);
-    block-size: calc(36px * 5);
-  }
-  .controls {
-    flex: 1;
-    padding-block-start: calc(var(--tap) + var(--space-2) - var(--space-6));
-  }
+  background: var(--paper);
 }
 
 .field {
@@ -121,15 +133,94 @@
   border: 0;
 }
 
+/* the photo in the square that becomes the sticker: dragged and pinched in place */
 .cropper {
   position: relative;
-  inline-size: 100%;
-  aspect-ratio: 1;
-  max-block-size: 50vh;
+  flex: none;
+  inline-size: calc(32px * var(--k));
+  block-size: calc(32px * var(--k));
   overflow: hidden;
-  border-radius: var(--radius);
   background: #1a1a1a;
+  cursor: move;
   touch-action: none;
+}
+
+/* the few clearly different looks */
+.candidates {
+  display: grid;
+  grid-template-columns: repeat(4, max-content);
+  justify-content: center;
+  gap: var(--space-2);
+}
+
+.candidate {
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  cursor: pointer;
+  transition:
+    border-color var(--t-fast) ease-out,
+    scale var(--t-fast) var(--ease-out);
+}
+
+.candidate canvas {
+  display: block;
+  inline-size: 36px;
+  block-size: 36px;
+  image-rendering: pixelated;
+}
+
+@container (min-inline-size: 340px) {
+  .candidate canvas {
+    inline-size: 72px;
+    block-size: 72px;
+  }
+}
+
+.candidate:hover {
+  border-color: var(--line);
+}
+
+.candidate:active {
+  scale: 0.94;
+}
+
+.candidate[aria-pressed="true"] {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
+}
+
+/* the fine choices, folded away */
+.more {
+  border-block-start: 1px solid var(--line);
+}
+
+.moreLabel {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--tap);
+  color: var(--ink-soft);
+  cursor: pointer;
+  list-style: none;
+}
+
+.moreLabel::-webkit-details-marker {
+  display: none;
+}
+
+.more[open] .moreLabel {
+  color: var(--ink);
+}
+
+.moreBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-block-end: var(--space-2);
 }
 
 .paletteGrid {
@@ -273,6 +364,17 @@
   inline-size: 56px;
   block-size: 56px;
   image-rendering: pixelated;
+}
+
+/* the material's name under it: these choose the sheet, not the colours above */
+.materialName {
+  font-size: var(--text-small);
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+
+.material[aria-checked="true"] .materialName {
+  color: var(--ink);
 }
 
 .material:active {
