@@ -18,13 +18,13 @@ import {
   type RoomContent,
 } from "./room-things.ts";
 
-// A prototype (debug builds only, `?room`): the desk seen from above at a slant, in three
+// The 3D desk, the app's desk at `/` (desk-choice.ts falls back to the flat one where it cannot
+// be drawn well; `?room` asks for it outright): the desk seen from above at a slant, in three
 // dimensions. On it, on a grid, things that can be moved about: open albums, a laptop whose lid
 // opens and shuts; beside it a bookshelf the albums are taken from and put back on; at the back a
 // window with a plant, the sun coming in by the hour and the time of year, and the weather
 // outside. Everything is drawn from code; a designer's file takes a drawn thing's place when there
-// is one (room-assets.ts, docs/room-assets.md). Not part of the app: a way to feel the idea
-// before deciding on it.
+// is one (room-assets.ts, docs/room-assets.md).
 
 export type { Weather };
 

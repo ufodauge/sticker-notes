@@ -4,7 +4,7 @@ import { toGlb, triangles, withPicture } from "./room-assets/kit.ts";
 import { bookStand, desk, lamp, laptop, plant, windowFrame } from "./room-assets/models.ts";
 import { deskWood, floorWood, wall } from "./room-assets/textures.ts";
 
-// The 3D desk's (`?room`) models and pictures, made from code the way a designer's files would
+// The 3D desk's (the app's desk at `/`) models and pictures, made from code the way a designer's files would
 // be (docs/room-assets.md: metres, y up, the origins and named nodes there), written into
 // public/room/ and listed in its manifest. The same files come out every time.
 //
