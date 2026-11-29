@@ -1,11 +1,11 @@
 import { FlipHorizontal2, QrCode, Trash2 } from "lucide-react";
-import { snsProfileUrl, type SnsOrNone } from "../core/sns.ts";
-import type { StoredSticker } from "../data/sticker-store.ts";
+import { snsProfileUrl, type SnsOrNone } from "../../core/sns.ts";
+import type { StoredSticker } from "../../data/sticker-store.ts";
 import styles from "./ActionBar.module.css";
-import common from "./shared/common.module.css";
-import { t } from "./shared/messages.ts";
-import { SnsHandle } from "./shared/SnsIcon.tsx";
-import { nameOf } from "./shared/sticker-name.ts";
+import common from "../shared/common.module.css";
+import { t } from "../shared/messages.ts";
+import { SnsHandle } from "../shared/SnsIcon.tsx";
+import { nameOf } from "../shared/sticker-name.ts";
 
 type Props = {
   readonly sticker: StoredSticker;

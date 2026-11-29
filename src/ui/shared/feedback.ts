@@ -46,7 +46,7 @@ export const feedback = {
 
   toast: (t: Omit<Toast, "id"> | null): void => publish({ ...store.get(), toast: showToast(t) }),
 
-  // a sticker come to rest (the `sticker.landed` event, ui/reactions.ts): shown where it is
+  // a sticker come to rest (the `sticker.landed` event, ui/app/reactions.ts): shown where it is
   highlight: (stickerId: string, effect: Landing): void =>
     publish({ ...store.get(), highlight: { stickerId, effect, nonce: ++state.seq } }),
 

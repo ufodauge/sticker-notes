@@ -1,10 +1,10 @@
 import type { Dispatch, DragEvent } from "react";
-import type { Ready, StoredSticker } from "../data/sticker-store.ts";
-import { events } from "../data/events.ts";
+import type { Ready, StoredSticker } from "../../data/sticker-store.ts";
+import { events } from "../../data/events.ts";
 import type { AppAction, AppState } from "./app-state.ts";
-import { putInDrawer } from "./things/drawer.ts";
+import { putInDrawer } from "../things/drawer.ts";
 import { giveBack } from "./give-back.ts";
-import { givesBack } from "./tutorial/tutorial-store.ts";
+import { givesBack } from "../tutorial/tutorial-store.ts";
 
 // What the 2D desk and the 3D one do alike, from their toolbar and their album.
 

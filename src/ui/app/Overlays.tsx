@@ -1,35 +1,35 @@
 import { lazy, Suspense, useSyncExternalStore, type Dispatch } from "react";
-import { sortedPages } from "../core/album.ts";
-import { layoutAlbum } from "../core/print.ts";
-import { events } from "../data/events.ts";
-import { stickerStore, type AddResult, type Ready } from "../data/sticker-store.ts";
+import { sortedPages } from "../../core/album.ts";
+import { layoutAlbum } from "../../core/print.ts";
+import { events } from "../../data/events.ts";
+import { stickerStore, type AddResult, type Ready } from "../../data/sticker-store.ts";
 import { ActionBar } from "./ActionBar.tsx";
-import { CarryLayer } from "./album/CarryLayer.tsx";
-import { DrawerDialog } from "./things/DrawerDialog.tsx";
-import { pagePosition } from "./album/page-position.ts";
-import { PocketDialog } from "./things/PocketDialog.tsx";
+import { CarryLayer } from "../album/CarryLayer.tsx";
+import { DrawerDialog } from "../things/DrawerDialog.tsx";
+import { pagePosition } from "../album/page-position.ts";
+import { PocketDialog } from "../things/PocketDialog.tsx";
 import type { AppAction, AppState } from "./app-state.ts";
 import { pocketOf } from "./desk-actions.ts";
-import { BackDialog } from "./dialogs/back/BackDialog.tsx";
-import { CreateDialog } from "./dialogs/create/CreateDialog.tsx";
-import { DebugDialog } from "./debug/DebugDialog.tsx";
-import { MenuDialog } from "./dialogs/menu/MenuDialog.tsx";
-import { PeopleDialog } from "./dialogs/people/PeopleDialog.tsx";
-import { PrintDialog } from "./dialogs/print/PrintDialog.tsx";
-import { PrinterCopy } from "./dialogs/print/Sheets.tsx";
-import { QrDialog } from "./dialogs/QrDialog.tsx";
-import { feedback } from "./shared/feedback.ts";
-import { flowPanel } from "./debug/flow-panel.ts";
+import { BackDialog } from "../dialogs/back/BackDialog.tsx";
+import { CreateDialog } from "../dialogs/create/CreateDialog.tsx";
+import { DebugDialog } from "../debug/DebugDialog.tsx";
+import { MenuDialog } from "../dialogs/menu/MenuDialog.tsx";
+import { PeopleDialog } from "../dialogs/people/PeopleDialog.tsx";
+import { PrintDialog } from "../dialogs/print/PrintDialog.tsx";
+import { PrinterCopy } from "../dialogs/print/Sheets.tsx";
+import { QrDialog } from "../dialogs/QrDialog.tsx";
+import { feedback } from "../shared/feedback.ts";
+import { flowPanel } from "../debug/flow-panel.ts";
 import { giveBack } from "./give-back.ts";
 import { printMode } from "./print-mode.ts";
-import { Stamp } from "./shared/Stamp.tsx";
-import { Toast } from "./shared/Toast.tsx";
-import { Tutorial } from "./tutorial/Tutorial.tsx";
-import { makesAtOnce, tutorial } from "./tutorial/tutorial-store.ts";
+import { Stamp } from "../shared/Stamp.tsx";
+import { Toast } from "../shared/Toast.tsx";
+import { Tutorial } from "../tutorial/Tutorial.tsx";
+import { makesAtOnce, tutorial } from "../tutorial/tutorial-store.ts";
 
 // Debug builds only: the flow view (a plain build leaves the panel's chunk out)
 const FlowPanel = __DEBUG__
-  ? lazy(() => import("./debug/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
+  ? lazy(() => import("../debug/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
   : null;
 
 type Props = {

@@ -1,9 +1,9 @@
 import { Drawer } from "../things/Drawer.tsx";
 import { Pocket } from "../things/Pocket.tsx";
 import styles from "./FlatDesk.module.css";
-import { finishLeaving, pocketOf } from "../desk-actions.ts";
-import { DeskShell } from "../DeskShell.tsx";
-import { Overlays } from "../Overlays.tsx";
+import { finishLeaving, pocketOf } from "../app/desk-actions.ts";
+import { DeskShell } from "../app/DeskShell.tsx";
+import { Overlays } from "../app/Overlays.tsx";
 import { DeskView } from "./DeskView.tsx";
 
 // The 2D desk: the toolbar, the desk with the album, the drawer and the pocket, and what lies

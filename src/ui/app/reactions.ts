@@ -1,6 +1,6 @@
-import { events } from "../data/events.ts";
-import { showPage } from "./album/page-position.ts";
-import { feedback } from "./shared/feedback.ts";
+import { events } from "../../data/events.ts";
+import { showPage } from "../album/page-position.ts";
+import { feedback } from "../shared/feedback.ts";
 
 // What the album does in answer to what happens in it (beyond the thing itself): someone new is
 // met with a stamp; an album laid open opens at its first page; a sticker come to rest is
