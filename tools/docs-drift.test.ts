@@ -17,6 +17,7 @@ const RETIRED = [
   "AmbientLightSensor",
   "机のマット",
   "チュートリアルを閉じる",
+  "?samples",
 ];
 const SAYS_REMOVED = /削除|廃止|やめた|消した/;
 

@@ -212,3 +212,38 @@ test("on a phone the first spread slides to its right half and back", async ({ p
   await expect(book).toHaveAttribute("data-side", "left");
   await expect(book).toHaveAttribute("data-open", "0");
 });
+
+test("the page indicator follows the album and jumps on tap", async ({ page }) => {
+  await receive(page, "slime", SLIME);
+  await turnPage(page, 1);
+  await receiveToPocket(page, "discord");
+  await stickFromPocket(page, "Discord @pixel.trader");
+  await expect(page.getByText("2 / 2")).toBeVisible();
+  const track = page.getByRole("button", { name: "ページへ移る" });
+  const box = await track.boundingBox();
+  if (!box) throw new Error("no track");
+  await page.mouse.click(box.x + 2, box.y + box.height / 2);
+  await expect(page.getByText("1 / 2")).toBeVisible();
+});
+
+test("the handle of a sticker at the top edge of the paper is still visible and usable", async ({
+  page,
+}) => {
+  await receive(page, "slime", SLIME);
+  const sticker = page.getByRole("button", { name: SLIME, exact: true });
+  const paper = await page.locator("[data-facing] [data-paper]").first().boundingBox();
+  if (!paper) throw new Error("no paper");
+  const before = (await savedPositions(page))[0];
+  await carrySticker(page, sticker, { x: paper.x + paper.width / 2, y: paper.y + 2 });
+  await expect.poll(async () => (await savedPositions(page))[0]?.y).not.toBe(before?.y);
+  const b = await settledBox(sticker);
+  await sticker.click({ position: { x: b.width / 2, y: b.height * 0.75 } });
+  const handle = page.getByRole("button", { name: "回転と大きさ(ドラッグ)" });
+  await expect(handle).toBeInViewport();
+  const h = await settledBox(handle);
+  const top = await page.evaluate(
+    ([x, y]) => document.elementFromPoint(x, y)?.closest("button")?.getAttribute("aria-label"),
+    [h.x + h.width / 2, h.y + h.height / 2],
+  );
+  expect(top).toBe("回転と大きさ(ドラッグ)");
+});

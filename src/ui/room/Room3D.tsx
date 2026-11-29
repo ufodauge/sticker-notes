@@ -51,7 +51,7 @@ const WEATHERS: readonly Weather[] = ["clear", "cloudy", "rain", "snow"];
 
 // drawn lighter from the start: a weak device, or the tests (the scenes they draw in parallel,
 // without a GPU, would take the time other tests measure)
-const startsLight = (): boolean => weakByHints() || (DEBUG_BUILD && testFlag("light-room"));
+const startsLight = (): boolean => weakByHints() || (__DEBUG__ && testFlag("light-room"));
 
 type Controls = {
   readonly hour: number;
@@ -68,11 +68,6 @@ type Props = {
   // drawn too slowly even lighter: the flat desk instead
   readonly onTooSlow: () => void;
 };
-
-// debug builds: the controls, and where things are for the tests (the build flag is written out
-// here, not taken from debug-build.ts: this module is its own chunk, loaded by a dynamic import,
-// and only a flag written out here is folded for it, so a production build leaves them out)
-const DEBUG_BUILD = import.meta.env.DEV || import.meta.env.VITE_DEBUG === "1";
 
 const clockHour = () => daylight.get().minutes / 60;
 
@@ -198,7 +193,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
       if (!latest.current.byHand) r.setTime(clockHour(), latest.current.month);
     });
     // for tests: where the things are on the screen, to tap them
-    if (DEBUG_BUILD)
+    if (__DEBUG__)
       Object.assign(window, {
         __room: {
           where: r.where,
@@ -394,7 +389,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
             )}
           </p>
         )}
-        {DEBUG_BUILD && (
+        {__DEBUG__ && (
           <details className={styles.panel}>
             <summary className={styles.summary}>{debugText.room.controls}</summary>
             <div className={styles.controls}>

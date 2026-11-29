@@ -46,6 +46,25 @@ test("the room is shown only once the manifest's files have loaded", async ({ pa
   await expect(canvas).toHaveAttribute("data-room-assets", /\bplant\b/);
 });
 
+// The service worker keeps the room's files: offline, the room comes up from them at once, not
+// after the 5-second wait that gives up on the files and shows the drawn stand-ins.
+test("offline, the room is shown with the manifest's files", async ({ page, context }) => {
+  await page.goto("/?room");
+  await expect(page.locator("[data-room-ready]")).toHaveCount(1, { timeout: 20_000 });
+  // the worker is active once everything it keeps is stored (and it takes the page over)
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+  });
+  await context.setOffline(true);
+  await page.reload();
+  const canvas = page.locator("canvas[data-engine]");
+  await expect(page.locator("[data-room-ready]")).toHaveCount(1, { timeout: 4_000 });
+  expect(((await canvas.getAttribute("data-room-assets")) ?? "").split(" ").toSorted()).toEqual(
+    listed.toSorted(),
+  );
+  await context.setOffline(false);
+});
+
 test("a listed file that fails: the room is shown with the drawn thing", async ({ page }) => {
   await page.route("**/room/plant.glb", (route) => route.fulfill({ status: 404 }));
   await page.goto("/?room");

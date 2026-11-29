@@ -3,7 +3,6 @@ import type { Ready } from "../data/sticker-store.ts";
 import { PageIndicator } from "./album/PageIndicator.tsx";
 import common from "./common.module.css";
 import { debug } from "./debug.ts";
-import { DEBUG_BUILD } from "./debug-build.ts";
 import { availableMaterials, materialsSeen } from "./dialogs/create/materials-seen.ts";
 import { giveBack } from "./give-back.ts";
 import { debugText, t } from "./messages.ts";
@@ -52,7 +51,7 @@ export function Toolbar({ ready, onCreate, onOpen }: Props) {
           <PixelIcon name="print" />
         </button>
       )}
-      {DEBUG_BUILD && debugOn && (
+      {__DEBUG__ && debugOn && (
         <button
           type="button"
           className={common.icon}
