@@ -97,6 +97,29 @@ test("dragging and zooming only slide along the desk: the camera never sinks", a
   expect(dragged?.position[1]).toBeCloseTo(before?.position[1] ?? 0, 5);
 });
 
+// drawn only when something changes or moves (a phone's battery): still, nothing is drawn
+test("the desk left still draws nothing; moved, it draws", async ({ page }) => {
+  test.setTimeout(60_000);
+  await openRoom(page);
+  const frames = () =>
+    page.evaluate(
+      () => (window as unknown as { __room?: { frames: () => number } }).__room?.frames() ?? -1,
+    );
+  // past the first seconds, drawn every frame to tell a weak device
+  await page.waitForTimeout(4000);
+  const before = await frames();
+  await page.waitForTimeout(2000);
+  const still = await frames();
+  expect(still - before).toBeLessThanOrEqual(1);
+  const box = await page.locator("canvas[data-engine]").boundingBox();
+  if (!box) throw new Error("no canvas");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 3, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(frames).toBeGreaterThan(still);
+});
+
 test("the pocket on the desk opens the pocket", async ({ page }) => {
   await receiveToPocket(page, "slime");
   await openRoom(page);
