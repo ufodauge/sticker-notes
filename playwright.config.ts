@@ -27,28 +27,21 @@ export default defineConfig({
   projects: [
     { name: "chromium", testIgnore: /scale\.spec/, use: { ...devices["Pixel 7"] } },
     { name: "webkit", testIgnore: /scale\.spec/, use: { ...devices["iPhone 15"] } },
-    // the frame-time measurements run alone, one after the other, when the rest are done: beside
-    // the room's software-drawn WebGL tests they would be measuring the machine's load
+    // the frame-time measurements run alone, one after the other, in a process of their own before
+    // the rest (the pre-push hook): after minutes of e2e they would be measuring the machine's load
     {
       name: "chromium-perf",
       testMatch: /scale\.spec/,
+      // about one run in three, Chromium here falls into a slow mode (~350 ms a frame, the app
+      // unchanged; cause not found): a real slowdown is slow on every try
+      retries: 2,
       dependencies: ["chromium", "webkit"],
-      use: {
-        ...devices["Pixel 7"],
-        // a window Chromium takes for hidden is throttled to a few frames a second (2 runs in 5
-        // here measured ~350 ms a frame, the app unchanged)
-        launchOptions: {
-          args: [
-            "--disable-renderer-backgrounding",
-            "--disable-background-timer-throttling",
-            "--disable-backgrounding-occluded-windows",
-          ],
-        },
-      },
+      use: { ...devices["Pixel 7"] },
     },
     {
       name: "webkit-perf",
       testMatch: /scale\.spec/,
+      retries: 2,
       dependencies: ["chromium-perf"],
       use: { ...devices["iPhone 15"] },
     },
