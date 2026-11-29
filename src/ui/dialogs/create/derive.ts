@@ -4,6 +4,7 @@ import type { Sticker } from "../../../core/payload.ts";
 import {
   exactPaletteMatch,
   hasTransparency,
+  pickCandidates,
   quantize,
   quantizeDistinct,
   rankPalettes,
@@ -12,12 +13,15 @@ import {
   type Rgba,
 } from "../../../core/quantize.ts";
 import { NO_SNS } from "../../../core/sns.ts";
+import { liven } from "../../../core/tone.ts";
 import type { EditState } from "./create-state.ts";
 
 export type Derived = {
   readonly base: Rgba;
   readonly exact: boolean;
   readonly ranked: readonly PaletteCandidate[];
+  // the few clearly different choices shown at once (the first is the one that came out)
+  readonly candidates: readonly PaletteCandidate[];
   readonly paletteId: number;
   readonly imageHasAlpha: boolean;
   readonly transparentIndex: number | null;
@@ -51,6 +55,7 @@ export type Analysis = {
   readonly base: Rgba;
   readonly exactMatch: ReturnType<typeof exactPaletteMatch>;
   readonly ranked: readonly PaletteCandidate[];
+  readonly candidates: readonly PaletteCandidate[];
   readonly imageHasAlpha: boolean;
 };
 
@@ -60,17 +65,20 @@ export function analyze(source: EditState["source"], crop: EditState["crop"]): A
     ? art.image
     : rgba.width === 32 && rgba.height === 32
       ? rgba
-      : resizeTo32(rgba, crop, "area");
+      : liven(resizeTo32(rgba, crop, "area"));
+  const exactMatch = exactPaletteMatch(base);
+  const ranked = rankPalettes(base);
   return {
     base,
-    exactMatch: exactPaletteMatch(base),
-    ranked: rankPalettes(base),
+    exactMatch,
+    ranked,
+    candidates: pickCandidates(ranked, exactMatch?.paletteId ?? ranked[0]?.paletteId ?? 0),
     imageHasAlpha: hasTransparency(base),
   };
 }
 
 export function derive(s: EditState, image: Analysis): Derived {
-  const { base, exactMatch, ranked, imageHasAlpha } = image;
+  const { base, exactMatch, ranked, candidates, imageHasAlpha } = image;
   const paletteId = s.paletteId ?? exactMatch?.paletteId ?? ranked[0]?.paletteId ?? 0;
   const palette = PALETTES[paletteId] ?? PALETTES[0];
   if (!palette) throw new Error("no palettes");
@@ -103,6 +111,7 @@ export function derive(s: EditState, image: Analysis): Derived {
     base,
     exact: exactMatch?.paletteId === paletteId,
     ranked,
+    candidates,
     paletteId,
     imageHasAlpha,
     transparentIndex,

@@ -102,8 +102,33 @@ test("sample.png keeps its dots and its distinct colours", async ({ page }) => {
   expect(used.size).toBe(5);
 });
 
+// the fine choices (every palette, the transparent colour, the dither) are folded away
+const openMore = (page: Page) => page.getByText("細かい設定", { exact: true }).click();
+
+test("the photo and the sticker it became sit side by side, with a few different looks", async ({
+  page,
+}) => {
+  await openMaker(page, "photo.png", photoPng());
+  const compare = await page.locator(".reactEasyCrop_Container").boundingBox();
+  const result = await page.getByRole("img", { name: "作成中のステッカー" }).boundingBox();
+  if (!compare || !result) throw new Error("not shown");
+  expect(Math.abs(compare.y + compare.height / 2 - (result.y + result.height / 2))).toBeLessThan(4);
+  expect(compare.x + compare.width).toBeLessThan(result.x);
+  const candidates = page.getByRole("group", { name: "候補" }).getByRole("button");
+  await expect(candidates).toHaveCount(4);
+  await expect(candidates.first()).toHaveAttribute("aria-pressed", "true");
+  // the fine choices are folded until asked for
+  await expect(page.getByRole("group", { name: "自然な色" })).toBeHidden();
+  await expect(page.getByRole("button", { name: "網点" })).toBeHidden();
+  const plain = await previewPixels(page);
+  await candidates.nth(1).click();
+  await expect(candidates.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => previewPixels(page)).not.toEqual(plain);
+});
+
 test("filter palettes sit in their own group and can be chosen and saved", async ({ page }) => {
   await openMaker(page, "photo.png", photoPng());
+  await openMore(page);
   const filters = page.getByRole("group", { name: "フィルター" });
   const natural = page.getByRole("group", { name: "自然な色" });
   await expect(filters.getByRole("button")).toHaveCount(5);
@@ -136,6 +161,7 @@ test("the dither toggle changes the preview and the saved sticker round-trips", 
   page,
 }) => {
   await openMaker(page, "photo.png", photoPng());
+  await openMore(page);
   const toggle = page.getByRole("button", { name: "網点" });
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   const plain = await previewPixels(page);
@@ -151,6 +177,8 @@ test("the dither toggle changes the preview and the saved sticker round-trips", 
 
 test("the dither toggle is absent for pixel art", async ({ page }) => {
   await openMaker(page, "slime.png", slimePng(1));
+  await openMore(page);
+  await expect(page.getByRole("group", { name: "自然な色" })).toBeVisible();
   await expect(page.getByRole("button", { name: "網点" })).toHaveCount(0);
 });
 

@@ -234,6 +234,52 @@ export function rankPalettes(img: Rgba): readonly PaletteCandidate[] {
   return [...scored.filter((c) => !isFilter(c)), ...scored.filter(isFilter)];
 }
 
+// How far apart two results look: the mean OKLab distance of their pixels.
+function apart(x: PaletteCandidate, y: PaletteCandidate): number {
+  const px = PALETTES[x.paletteId];
+  const py = PALETTES[y.paletteId];
+  if (!px || !py) return 0;
+  const sum = x.result.indices.reduce((s, k, i) => {
+    const a = px.oklab[k] ?? [0, 0, 0];
+    const b = py.oklab[y.result.indices[i] ?? 0] ?? [0, 0, 0];
+    return s + Math.sqrt(oklabDistanceSq(a, b));
+  }, 0);
+  return sum / PIXEL_COUNT;
+}
+
+// natural palettes the other choices are drawn from: the best of the ranking, so each still
+// reads as the picture
+const CANDIDATE_POOL = 8;
+
+// The few choices shown at once: the one that came out (`first`), then natural palettes from the
+// best of the ranking, each the one that looks most unlike those already taken, and last the best
+// single-hue filter. They differ at a glance; the full list stays folded away.
+export function pickCandidates(
+  ranked: readonly PaletteCandidate[],
+  first: number,
+  count = 4,
+): readonly PaletteCandidate[] {
+  const head = ranked.find((c) => c.paletteId === first) ?? ranked[0];
+  if (!head) return [];
+  const filter = ranked.find((c) => isFilter(c) && c !== head);
+  const pool = ranked.filter((c) => !isFilter(c) && c !== head).slice(0, CANDIDATE_POOL);
+  const naturals = count - 1 - (filter ? 1 : 0);
+  const taken = pool.reduce<readonly PaletteCandidate[]>(
+    (chosen, _, i) => {
+      if (i >= naturals) return chosen;
+      const next = pool
+        .filter((c) => !chosen.includes(c))
+        .map((c) => ({ c, d: Math.min(...chosen.map((t) => apart(c, t))) }))
+        .reduce<{ c?: PaletteCandidate; d: number }>((best, x) => (x.d > best.d ? x : best), {
+          d: -1,
+        }).c;
+      return next ? [...chosen, next] : chosen;
+    },
+    [head],
+  );
+  return filter ? [...taken, filter] : taken;
+}
+
 export function exactPaletteMatch(img: Rgba): PaletteCandidate | undefined {
   if (img.width !== STICKER_SIZE || img.height !== STICKER_SIZE) return undefined;
   const alpha = hasTransparency(img);
