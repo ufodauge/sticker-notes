@@ -1,9 +1,9 @@
 import { useRef, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
 import { stickerStore, type StoredSticker } from "../../data/sticker-store.ts";
-import type { Highlight } from "../feedback.ts";
+import type { Highlight } from "../shared/feedback.ts";
 import { events } from "../../data/events.ts";
-import { t } from "../messages.ts";
-import { StickerView } from "../StickerView.tsx";
+import { t } from "../shared/messages.ts";
+import { StickerView } from "../shared/StickerView.tsx";
 import { carry, dropTarget, pageStickerSize } from "../album/carry.ts";
 import { jumble } from "./jumble.ts";
 import { paperSound } from "../album/paper-sound.ts";

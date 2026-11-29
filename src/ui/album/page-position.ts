@@ -1,5 +1,5 @@
 import { events } from "../../data/events.ts";
-import { createStore } from "../store.ts";
+import { createStore } from "../shared/store.ts";
 
 // Where the notebook is open: `flipped` leaves have been turned, so spread number `flipped` lies
 // open (its left half on the back of the last leaf turned, or the inside of the cover; its right

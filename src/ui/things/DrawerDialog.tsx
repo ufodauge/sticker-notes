@@ -1,11 +1,11 @@
 import type { CSSProperties } from "react";
 import type { StoredSticker } from "../../data/sticker-store.ts";
-import { Backing } from "../Backing.tsx";
-import { Dialog } from "../Dialog.tsx";
-import { useCloseDialog } from "../dialog-context.ts";
+import { Backing } from "../shared/Backing.tsx";
+import { Dialog } from "../shared/Dialog.tsx";
+import { useCloseDialog } from "../shared/dialog-context.ts";
 import { takeOut } from "./drawer.ts";
-import { t } from "../messages.ts";
-import { nameOf } from "../sticker-name.ts";
+import { t } from "../shared/messages.ts";
+import { nameOf } from "../shared/sticker-name.ts";
 import { jumble } from "./jumble.ts";
 import styles from "./PocketDialog.module.css";
 

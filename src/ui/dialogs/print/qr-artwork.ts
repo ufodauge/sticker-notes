@@ -3,7 +3,7 @@ import { opaqueBox, qrDrawing, qrForUrl, qrPathData, stickerUrl } from "../../..
 import { renderRgba } from "../../../core/render.ts";
 import { appBaseUrl } from "../../../data/platform.ts";
 import type { StoredSticker } from "../../../data/sticker-store.ts";
-import { mySns, snsOf, withMySns } from "../../my-sns.ts";
+import { mySns, snsOf, withMySns } from "../../shared/my-sns.ts";
 
 const UNITS_PER_MODULE = 16;
 

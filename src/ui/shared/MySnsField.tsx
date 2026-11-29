@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { SNS, SNS_KINDS, isValidSnsId, normalizeSnsInput } from "../core/sns.ts";
+import { SNS, SNS_KINDS, isValidSnsId, normalizeSnsInput } from "../../core/sns.ts";
 import common from "./common.module.css";
 import { t } from "./messages.ts";
 import styles from "./MySnsField.module.css";

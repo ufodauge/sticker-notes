@@ -8,13 +8,13 @@ import { deskProbe } from "../album/carry.ts";
 import { pagePosition } from "../album/page-position.ts";
 import { Pocket } from "../things/Pocket.tsx";
 import type { AppAction } from "../app-state.ts";
-import common from "../common.module.css";
+import common from "../shared/common.module.css";
 import { finishLeaving, pocketOf } from "../desk-actions.ts";
 import { DeskShell, type Desk } from "../DeskShell.tsx";
 import { putInDrawer } from "../things/drawer.ts";
-import { debugText, t } from "../messages.ts";
+import { debugText, t } from "../shared/messages.ts";
 import { Overlays } from "../Overlays.tsx";
-import { daylight } from "../scene/clock.ts";
+import { daylight } from "../shared/clock.ts";
 import { anchors } from "../tutorial/anchors.ts";
 import { contentOf } from "./room-content.ts";
 import { createRoom, type Room, type ScreenBox } from "./room-scene.ts";
@@ -31,7 +31,7 @@ import styles from "./Room3D.module.css";
 // A weak device is drawn lighter: from what the browser says of it, and from how fast it actually
 // draws; drawn too slowly even so, the flat desk takes over (`onTooSlow`). Asked for outright
 // (`steady`), the room stays, and says it may be heavy instead, with a way to draw it lighter.
-// The light follows the device's clock (scene/clock.ts: the debug menu sets another hour, month or
+// The light follows the device's clock (shared/clock.ts: the debug menu sets another hour, month or
 // sky there); debug builds also have a control for moving things about.
 
 type Nav = Navigator & { readonly deviceMemory?: number };

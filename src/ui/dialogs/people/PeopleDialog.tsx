@@ -1,11 +1,11 @@
 import { peopleOf, type Person } from "../../../core/people.ts";
 import { snsDisplay, snsProfileUrl } from "../../../core/sns.ts";
 import type { StoredSticker } from "../../../data/sticker-store.ts";
-import common from "../../common.module.css";
-import { Dialog } from "../../Dialog.tsx";
-import { t } from "../../messages.ts";
-import { SnsIcon } from "../../SnsIcon.tsx";
-import { StickerView } from "../../StickerView.tsx";
+import common from "../../shared/common.module.css";
+import { Dialog } from "../../shared/Dialog.tsx";
+import { t } from "../../shared/messages.ts";
+import { SnsIcon } from "../../shared/SnsIcon.tsx";
+import { StickerView } from "../../shared/StickerView.tsx";
 import styles from "./PeopleDialog.module.css";
 
 type Props = {

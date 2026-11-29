@@ -1,7 +1,7 @@
 import { useId, type CSSProperties, type MouseEvent } from "react";
 import { ALBUM_COVERS, ALBUM_LIMIT, type Album } from "../../core/album.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
-import { t } from "../messages.ts";
+import { t } from "../shared/messages.ts";
 import styles from "./AlbumChooser.module.css";
 
 // The flat desk's book stand, small: the open album's spine on the page tag; pressed, the spines

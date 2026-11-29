@@ -8,12 +8,12 @@ import {
   type ReactNode,
 } from "react";
 import { applyChange, type Placement } from "../../core/album.ts";
-import { nameOf } from "../sticker-name.ts";
+import { nameOf } from "../shared/sticker-name.ts";
 import { stickerStore, type StoredSticker } from "../../data/sticker-store.ts";
-import type { Highlight } from "../feedback.ts";
+import type { Highlight } from "../shared/feedback.ts";
 import { events } from "../../data/events.ts";
-import { t } from "../messages.ts";
-import { StickerView } from "../StickerView.tsx";
+import { t } from "../shared/messages.ts";
+import { StickerView } from "../shared/StickerView.tsx";
 import { carry, dropTarget } from "./carry.ts";
 import {
   addPointer,

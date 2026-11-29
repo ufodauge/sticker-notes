@@ -1,14 +1,14 @@
 import { useRef, type CSSProperties, type PointerEvent } from "react";
 import type { Placement } from "../../core/album.ts";
-import { nameOf } from "../sticker-name.ts";
+import { nameOf } from "../shared/sticker-name.ts";
 import { SURFACES, dotsOf, localOf, screenOf, type SurfaceKind } from "../../core/surface.ts";
 import { stickerStore, type Ready, type StoredSticker } from "../../data/sticker-store.ts";
 import { carry, dropTarget } from "../album/carry.ts";
 import { paperSound } from "../album/paper-sound.ts";
 import { onEdge } from "../album/sticker-touch.ts";
 import { events } from "../../data/events.ts";
-import { t } from "../messages.ts";
-import { StickerView } from "../StickerView.tsx";
+import { t } from "../shared/messages.ts";
+import { StickerView } from "../shared/StickerView.tsx";
 import styles from "./DeskTop.module.css";
 import { frameOf } from "./frame.ts";
 

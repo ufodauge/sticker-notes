@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import type { StoredSticker } from "../../data/sticker-store.ts";
-import type { Highlight } from "../feedback.ts";
-import { t } from "../messages.ts";
-import { StickerView } from "../StickerView.tsx";
+import type { Highlight } from "../shared/feedback.ts";
+import { t } from "../shared/messages.ts";
+import { StickerView } from "../shared/StickerView.tsx";
 import styles from "./Drawer.module.css";
 import { jumble } from "./jumble.ts";
 

@@ -9,8 +9,8 @@ import {
 } from "react";
 import { sortedPages } from "../../core/album.ts";
 import { stickerStore, type Ready } from "../../data/sticker-store.ts";
-import type { Highlight } from "../feedback.ts";
-import { t } from "../messages.ts";
+import type { Highlight } from "../shared/feedback.ts";
+import { t } from "../shared/messages.ts";
 import styles from "./Album.module.css";
 import { carry } from "./carry.ts";
 import {

@@ -18,12 +18,12 @@ import { PeopleDialog } from "./dialogs/people/PeopleDialog.tsx";
 import { PrintDialog } from "./dialogs/print/PrintDialog.tsx";
 import { PrinterCopy } from "./dialogs/print/Sheets.tsx";
 import { QrDialog } from "./dialogs/QrDialog.tsx";
-import { feedback } from "./feedback.ts";
+import { feedback } from "./shared/feedback.ts";
 import { flowPanel } from "./debug/flow-panel.ts";
 import { giveBack } from "./give-back.ts";
 import { printMode } from "./print-mode.ts";
-import { Stamp } from "./Stamp.tsx";
-import { Toast } from "./Toast.tsx";
+import { Stamp } from "./shared/Stamp.tsx";
+import { Toast } from "./shared/Toast.tsx";
 import { Tutorial } from "./tutorial/Tutorial.tsx";
 import { makesAtOnce, tutorial } from "./tutorial/tutorial-store.ts";
 

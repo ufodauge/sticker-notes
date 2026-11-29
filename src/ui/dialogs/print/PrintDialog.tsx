@@ -12,13 +12,13 @@ import {
   type QrBlock,
   type QrSizeMm,
 } from "../../../core/print.ts";
-import { nameOf } from "../../sticker-name.ts";
-import { SnsHandle } from "../../SnsIcon.tsx";
+import { nameOf } from "../../shared/sticker-name.ts";
+import { SnsHandle } from "../../shared/SnsIcon.tsx";
 import type { Ready, StoredSticker } from "../../../data/sticker-store.ts";
-import common from "../../common.module.css";
-import { Dialog } from "../../Dialog.tsx";
-import { t } from "../../messages.ts";
-import { StickerView } from "../../StickerView.tsx";
+import common from "../../shared/common.module.css";
+import { Dialog } from "../../shared/Dialog.tsx";
+import { t } from "../../shared/messages.ts";
+import { StickerView } from "../../shared/StickerView.tsx";
 import styles from "./PrintDialog.module.css";
 import { qrArtworkOf } from "./qr-artwork.ts";
 import { PrinterCopy, SheetSvg, Symbols } from "./Sheets.tsx";

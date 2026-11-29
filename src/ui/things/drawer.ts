@@ -1,7 +1,7 @@
 import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
-import { feedback } from "../feedback.ts";
-import { t } from "../messages.ts";
+import { feedback } from "../shared/feedback.ts";
+import { t } from "../shared/messages.ts";
 
 // Thrown off the album, a sticker goes into the desk's drawer (Drawer.tsx): kept, to be
 // taken out again. Nothing to undo, then: what is thrown away is not gone.

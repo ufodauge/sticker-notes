@@ -5,8 +5,8 @@ import { vibrateReceived } from "../data/platform.ts";
 import type { Received } from "../data/receive.ts";
 import { events } from "../data/events.ts";
 import { stickerStore } from "../data/sticker-store.ts";
-import { feedback } from "./feedback.ts";
-import { t } from "./messages.ts";
+import { feedback } from "./shared/feedback.ts";
+import { t } from "./shared/messages.ts";
 
 // The number of the person this sticker came from, if it is the first from them (so they are met
 // just now); undefined for someone already met.

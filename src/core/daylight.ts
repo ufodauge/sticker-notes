@@ -3,7 +3,7 @@
 // them every quantity the room is lit with. Each is a smooth function of the sun's height, so the
 // light drifts through dawn and dusk (the sky through violet, pink and orange) rather than
 // switching at sunrise. The 3D desk lights itself with all of it; the stickers' shine, on either
-// desk, follows the sun, its side and its warmth (ui/scene/clock.ts).
+// desk, follows the sun, its side and its warmth (ui/shared/clock.ts).
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 

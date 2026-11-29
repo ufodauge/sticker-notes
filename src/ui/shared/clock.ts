@@ -1,5 +1,5 @@
 import { roomLightAt, type Weather } from "../../core/daylight.ts";
-import { createStore } from "../store.ts";
+import { createStore } from "./store.ts";
 
 // The hour and the month on the device's clock, which alone decide the light (the 3D room's, and
 // the stickers' shine on either desk), under a clear sky. It moves on by itself each minute. Debug

@@ -8,7 +8,7 @@
 | 場面 | 机、シール帳の表紙と紙、シールの素材(キラ・箔など) | `src/styles/scene.css` |
 
 - 色は、上の 2 ファイルの値を変えれば画面全体に反映される。各値にコメントで用途を書いてある
-- 光が時刻でどう変わるかは `src/core/daylight.ts` の `roomLightAt`(3D の机の光。シールの光沢は両方の机でこれに従う: `src/ui/scene/clock.ts`)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した
+- 光が時刻でどう変わるかは `src/core/daylight.ts` の `roomLightAt`(3D の机の光。シールの光沢は両方の机でこれに従う: `src/ui/shared/clock.ts`)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した
 - アイコンは lucide-react(コードの中で指定)
 - 規約(文言、動き、レイアウト)は `.claude/skills/ui-conventions/SKILL.md`
 
@@ -28,7 +28,7 @@
 - 机の上の物: `src/ui/things/`(ポケット `Pocket.tsx`・`PocketDialog.tsx`、机の引き出し(捨てたシールが入り、取り出せる。`Drawer.tsx`・`DrawerDialog.tsx`・`drawer.ts`)、中のシールの散らばり `jumble.ts`)
 - どちらの机か: `src/ui/Desk.tsx`(3D の机か 2D の机を出す)、`desk-choice.ts`(WebGL がない・遅すぎる端末は 2D の机。`?room`、`?flat` で選べる)
 - 3D の机(`/`。`docs/room-3d.md`): `src/ui/room/Room3D.tsx`(ページ。寄ったときに 2D の帳面とポケットを重ねる。ツールバーと上に重なるものは 2D の机と同じ部品)、`room-scene.ts`(three.js の場面、カメラ、押したときの扱い)、`room-albums.ts`(スタンドの背表紙と机に開いた帳面、帳面の入れ替わりの動き)、`room-things.ts`(本物の帳面のページの絵、引き出しの箱、透明なポケット)、`room-content.ts`(ストアから、机に見せるもの: 開いた見開き、引き出し、ポケット、机に貼ったシール)、`room-stickers.ts`(机の面に貼ったシールの絵と、届く・捨てる・押さえるの短い動き。2D の机の座標との対応もここ)
-- ツールバーのアイコン: `src/ui/PixelIcon.tsx`(16×16 のドット絵をそのまま書く)
+- ツールバーのアイコン: `src/ui/shared/PixelIcon.tsx`(16×16 のドット絵をそのまま書く)
 - 3D の机の物: `src/ui/room/` の `room-scene.ts`(three.js の場面。物はコードで描く)、`room-assets.ts`(物の名前の表。`public/room/` にファイルがあれば、コードの形と入れ替える)。モデルとテクスチャの決まりは `docs/room-assets.md`
 
 ## 出来事と流れ

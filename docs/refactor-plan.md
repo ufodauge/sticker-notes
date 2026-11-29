@@ -22,7 +22,7 @@
 4. 済(2026-11-29): 小さなストアに共通の `createStore`
 5. 済(2026-11-29): 3D の場面の純粋な計算を関数の外へ出し、単体テスト(`room/layout.ts`、`room/camera-rig.ts`)
 6. 済(2026-11-29): `room-scene.ts` を部品(`room/parts/`)に分け、変化があるときだけ描く(電池のため)。代わりの形は箱に(`room/stand-ins.ts`)。`docs/room-3d.md` の「コードの分け方」
-7. 済(2026-11-29): 二つの机の共通の外枠 `DeskShell`(`ui/DeskShell.tsx`。Overlays は机ごとに置く: 3D の机は選んだシールの帯と捨てる動きを自分で決める)。時刻・月・天気を時計のストア(`ui/scene/clock.ts` の `daylight.shift`)へ。3D の机の別のつまみはなくし、デバッグメニューの一組だけに。シールの光沢も同じ月・天気に従う。シールが落ち着いたことは出来事 `sticker.landed` に(強調は `reactions.ts` が、3D の机の飛ぶ動きは `Room3D.tsx` が受ける)
+7. 済(2026-11-29): 二つの机の共通の外枠 `DeskShell`(`ui/DeskShell.tsx`。Overlays は机ごとに置く: 3D の机は選んだシールの帯と捨てる動きを自分で決める)。時刻・月・天気を時計のストア(`ui/shared/clock.ts` の `daylight.shift`)へ。3D の机の別のつまみはなくし、デバッグメニューの一組だけに。シールの光沢も同じ月・天気に従う。シールが落ち着いたことは出来事 `sticker.landed` に(強調は `reactions.ts` が、3D の机の飛ぶ動きは `Room3D.tsx` が受ける)
 8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した(オーナー決定)。シールの光沢だけ `roomLightAt` から — 済み
 9. ディレクトリの移動(app / shared / album / things / desk2d / room / debug)。ファイルの移動だけを一つずつ
 10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)— 済み(種まきは `data/seed.ts`)

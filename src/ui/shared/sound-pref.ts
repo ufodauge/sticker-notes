@@ -1,4 +1,4 @@
-import { settings } from "../data/settings.ts";
+import { settings } from "../../data/settings.ts";
 import { createStore } from "./store.ts";
 
 // Whether the album makes its paper sounds: on unless turned off in the menu.

@@ -3,7 +3,7 @@ import { hasRoom, localOf, SURFACES, surfaceOf } from "../../core/surface.ts";
 import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { frameOf } from "../scene/frame.ts";
-import { createStore } from "../store.ts";
+import { createStore } from "../shared/store.ts";
 
 // A sticker held in the hand: peeled off a page or pulled out of the pocket, it leaves its place
 // and follows the finger above everything until it is put down. Held at a screen edge for a

@@ -4,13 +4,13 @@ import { WEATHERS } from "../../core/daylight.ts";
 import { madeUpSticker } from "../../core/made-up.ts";
 import { encodeBody, encodeFragment } from "../../core/payload.ts";
 import { hashStore } from "../../data/location-hash.ts";
-import { daylight } from "../scene/clock.ts";
+import { daylight } from "../shared/clock.ts";
 import { flowPanel } from "./flow-panel.ts";
-import common from "../common.module.css";
+import common from "../shared/common.module.css";
 import { debug } from "./debug.ts";
-import { Dialog } from "../Dialog.tsx";
-import { useCloseDialog } from "../dialog-context.ts";
-import { debugText } from "../messages.ts";
+import { Dialog } from "../shared/Dialog.tsx";
+import { useCloseDialog } from "../shared/dialog-context.ts";
+import { debugText } from "../shared/messages.ts";
 import styles from "./DebugDialog.module.css";
 
 export function DebugDialog({ onClose }: { readonly onClose: () => void }) {

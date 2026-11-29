@@ -1,5 +1,5 @@
 import { useSyncExternalStore, type CSSProperties, type PointerEvent, type ReactNode } from "react";
-import { t } from "../messages.ts";
+import { t } from "../shared/messages.ts";
 import styles from "./PageIndicator.module.css";
 import { pagePosition, showPage } from "./page-position.ts";
 

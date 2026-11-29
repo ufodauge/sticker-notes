@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { StoredSticker } from "../data/sticker-store.ts";
+import type { StoredSticker } from "../../data/sticker-store.ts";
 import styles from "./Backing.module.css";
 import { t } from "./messages.ts";
 import { SnsIcon } from "./SnsIcon.tsx";

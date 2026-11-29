@@ -1,4 +1,4 @@
-import type { Highlight } from "../feedback.ts";
+import type { Highlight } from "../shared/feedback.ts";
 import type { Ready } from "../../data/sticker-store.ts";
 import { Album } from "../album/Album.tsx";
 import { DeskPlane } from "./DeskTop.tsx";

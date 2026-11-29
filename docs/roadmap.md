@@ -57,7 +57,7 @@ P6 を入れる場合は、`palette-data.ts` の変更、`palette.test` のス�
 
 1. ペイロード v1 とテストベクタが変わっていない
 2. `src/core` に DOM・ブラウザ保存の参照がない
-3. 画面の文言は `ui/messages.ts` に置かれている
+3. 画面の文言は `ui/shared/messages.ts` に置かれている
 4. 新しい挙動にテストがある(core は単体、画面は E2E)
 5. 無関係な整形・コメント追加で diff が膨らんでいない
 

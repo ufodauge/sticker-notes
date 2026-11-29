@@ -1,4 +1,4 @@
-import type { Landing } from "../core/events.ts";
+import type { Landing } from "../../core/events.ts";
 import { createStore } from "./store.ts";
 
 // the sticker last come to rest, and how (core/events.ts); each one told apart by its nonce

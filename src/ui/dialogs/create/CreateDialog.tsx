@@ -16,12 +16,12 @@ import { importPixelArt } from "../../../core/pixelart.ts";
 import { NO_SNS } from "../../../core/sns.ts";
 import { loadImageFile } from "../../../data/image.ts";
 import { stickerStore, type AddResult } from "../../../data/sticker-store.ts";
-import common from "../../common.module.css";
+import common from "../../shared/common.module.css";
 import { debug } from "../../debug/debug.ts";
-import { Dialog } from "../../Dialog.tsx";
-import { useCloseDialog } from "../../dialog-context.ts";
-import { t } from "../../messages.ts";
-import { StickerView } from "../../StickerView.tsx";
+import { Dialog } from "../../shared/Dialog.tsx";
+import { useCloseDialog } from "../../shared/dialog-context.ts";
+import { t } from "../../shared/messages.ts";
+import { StickerView } from "../../shared/StickerView.tsx";
 import styles from "./CreateDialog.module.css";
 import {
   INITIAL,

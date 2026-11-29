@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { createStore } from "./store.ts";
+import { createStore } from "./shared/store.ts";
 
 const store = createStore(false);
 

@@ -1,7 +1,7 @@
 import { settings } from "../data/settings.ts";
 import { hasWebGL } from "../data/platform.ts";
 import { testFlag } from "../data/test-flags.ts";
-import { createStore } from "./store.ts";
+import { createStore } from "./shared/store.ts";
 
 // Which desk the album lies on: the 3D one (the room), or the flat 2D one for a device that
 // cannot draw the room (no WebGL) or was found too slow to, even drawn lighter (remembered, so

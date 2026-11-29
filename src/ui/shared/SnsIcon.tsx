@@ -1,5 +1,5 @@
 import { siBluesky, siDiscord, siInstagram, siX } from "simple-icons";
-import { NO_SNS, type SnsKind, type SnsOrNone } from "../core/sns.ts";
+import { NO_SNS, type SnsKind, type SnsOrNone } from "../../core/sns.ts";
 
 const PATHS: Record<SnsKind, string> = {
   1: siX.path,

@@ -5,7 +5,7 @@ import { pocketFromFriend, seedSamples } from "../../data/seed.ts";
 import { settings } from "../../data/settings.ts";
 import { stickerStore, type Ready } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
-import { createStore } from "../store.ts";
+import { createStore } from "../shared/store.ts";
 
 // The first time through: which flow (core/flows.ts) and how far it has got. It moves on by the
 // album's own events (data/events.ts), as each thing is done.

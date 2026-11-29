@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
-import type { Sticker } from "../core/payload.ts";
-import { getPalette } from "../core/palette.ts";
-import { materialMask, renderRgba } from "../core/render.ts";
+import type { Sticker } from "../../core/payload.ts";
+import { getPalette } from "../../core/palette.ts";
+import { materialMask, renderRgba } from "../../core/render.ts";
 import styles from "./StickerView.module.css";
 
 type Props = {

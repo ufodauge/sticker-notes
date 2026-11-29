@@ -1,4 +1,4 @@
-import { createStore } from "../store.ts";
+import { createStore } from "../shared/store.ts";
 
 // Whether the debug flow view is open (debug builds only; not kept across reloads).
 const store = createStore(false);
