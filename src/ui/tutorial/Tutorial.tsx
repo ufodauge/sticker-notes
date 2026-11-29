@@ -2,6 +2,7 @@ import { Check, Pointer } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { stateOf } from "../../core/flows.ts";
 import type { TutorialFlow } from "../../core/tutorial.ts";
+import { stickerStore } from "../../data/sticker-store.ts";
 import common from "../shared/common.module.css";
 import { t } from "../shared/messages.ts";
 import styles from "./Tutorial.module.css";
@@ -10,10 +11,10 @@ import { anchors } from "./anchors.ts";
 import { tutorial } from "./tutorial-store.ts";
 
 // The first time through, shown rather than told. Each step shows itself on the real thing: one
-// sample sticker's corner lifting as if it would come off, the page's corner folding over, the
-// create button (or the pocket) beating. Only if nothing is done for a while does a ghostly
-// finger show how. A tick as each is done; at the end, one card says what comes next. It can be
-// done by going through it.
+// sample sticker's top edge lifting as if it would come off, a finger pulling the page's edge over,
+// the create button (or the pocket, or one's own sticker) beating. Where the thing does not show
+// itself, a finger shows how after a while of nothing done. A tick where each is done, gone in a
+// moment; at the end, one card says what comes next. It can be done by going through it.
 
 type Point = { readonly x: number; readonly y: number };
 type Cue = {
@@ -24,6 +25,21 @@ type Cue = {
   // the finger's path (a tap when it does not move)
   readonly from: Point;
   readonly to: Point;
+  // the finger shows the move at once, the mark moving with it (the page's edge, which does not
+  // tell by itself that it is pulled)
+  readonly lead?: boolean;
+};
+
+// where the finger last was on the screen: a step is done there, and its tick shows there
+// (none yet: the middle, a third of the way down)
+const touch: { x: number; y: number } = { x: NaN, y: NaN };
+
+// the tick for a step done, put where the finger was (a little above it, not under it)
+const placeTick = (el: HTMLElement | null) => {
+  const x = Number.isNaN(touch.x) ? innerWidth / 2 : touch.x;
+  const y = Number.isNaN(touch.y) ? innerHeight / 3 + 56 : touch.y;
+  el?.style.setProperty("--tx", `${Math.min(Math.max(x, 24), innerWidth - 24)}px`);
+  el?.style.setProperty("--ty", `${Math.max(y - 56, 24)}px`);
 };
 
 const centre = (r: DOMRect): Point => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
@@ -90,6 +106,19 @@ const teased = (): Element | undefined => {
   return now ?? nearest?.el;
 };
 
+// one's own sticker on a page in view (the one made last, when there are more)
+const mineInSight = (): Element | undefined => {
+  const snap = stickerStore.getSnapshot();
+  if (snap.status !== "ready") return undefined;
+  const mine = snap.stickers.filter((s) => s.origin === "mine").map((s) => s.id);
+  return mine
+    .toReversed()
+    .flatMap((id) => [
+      ...document.querySelectorAll(`[data-facing] [data-sticker="${CSS.escape(id)}"]`),
+    ])
+    .find(inSight);
+};
+
 // a finger on the screen: the chosen sticker is not curled again until it is lifted
 const pressing: { down: boolean } = { down: false };
 
@@ -129,6 +158,7 @@ function cueOf(flow: TutorialFlow, stateId: string): Cue | null {
         at,
         from: { x: right - 14, y: bottom - 14 },
         to: { x: right - Math.min(200, page.width * 0.6), y: bottom - 40 },
+        lead: true,
       };
     }
     // its edge beyond the screen: the strip of it at the screen's edge lifts, where it is taken
@@ -141,13 +171,23 @@ function cueOf(flow: TutorialFlow, stateId: string): Cue | null {
       at,
       from: { x: innerWidth - 10, y },
       to: { x: innerWidth - Math.min(220, innerWidth * 0.6), y: y - 20 },
+      lead: true,
     };
   }
   if (stateId === "create") {
     const b = visible(`nav [aria-label="${t.app.create.label}"]`);
     return b ? tapOn(b) : null;
   }
-  if (stateId === "pocket" || (flow === "tutorial.received" && stateId === "place")) {
+  if (stateId === "give") {
+    // one's own chosen: its bar's QR button beats
+    const qr = visible(`[role="toolbar"] [aria-label="${t.actionBar.showQr}"]`);
+    if (qr) return tapOn(qr);
+    // one's own on the page in view beats, to be tapped
+    const own = mineInSight();
+    if (own) return tapOn(own.getBoundingClientRect());
+    return albumFromAfar();
+  }
+  if (flow === "tutorial.received" && stateId === "place") {
     // the 2D pocket, or the 3D desk's seen from afar
     const pocket = visible("[data-pocket]") ?? anchored("pocket");
     if (!pocket) return null;
@@ -166,11 +206,16 @@ function Cue({ flow, stateId }: { readonly flow: TutorialFlow; readonly stateId:
   const place = (el: HTMLElement | null) => {
     if (!el) return undefined;
     const measure = () => {
-      const c = cueOf(flow, stateId);
+      // a dialog on top (the pocket, the QR): the cue waits under it, not over it
+      const c = document.querySelector("dialog[open]") ? null : cueOf(flow, stateId);
       el.hidden = c === null;
       if (!c) return;
       el.dataset.mark = c.mark;
       el.toggleAttribute("data-tap", c.from.x === c.to.x && c.from.y === c.to.y);
+      el.toggleAttribute("data-lead", !!c.lead);
+      // how far the mark stretches as the finger pulls it (the page's edge follows the finger)
+      const pull = Math.max(c.at.right - c.to.x, 0) / Math.max(c.at.width, 1);
+      el.style.setProperty("--pull", `${Math.max(pull, 1)}`);
       const set = (name: string, v: number) => el.style.setProperty(name, `${v}px`);
       set("--mx", c.at.left);
       set("--my", c.at.top);
@@ -188,12 +233,22 @@ function Cue({ flow, stateId }: { readonly flow: TutorialFlow; readonly stateId:
     const stop = new AbortController();
     addEventListener("resize", measure, { signal: stop.signal });
     addEventListener("scroll", measure, { signal: stop.signal, capture: true });
-    addEventListener("pointerdown", () => (pressing.down = true), {
-      signal: stop.signal,
-      capture: true,
-    });
-    const up = () => {
+    const at = (e: PointerEvent) => {
+      touch.x = e.clientX;
+      touch.y = e.clientY;
+    };
+    addEventListener(
+      "pointerdown",
+      (e) => {
+        pressing.down = true;
+        at(e);
+      },
+      { signal: stop.signal, capture: true },
+    );
+    addEventListener("pointermove", at, { signal: stop.signal, capture: true, passive: true });
+    const up = (e: PointerEvent) => {
       pressing.down = false;
+      at(e);
       measure();
     };
     addEventListener("pointerup", up, { signal: stop.signal, capture: true });
@@ -209,10 +264,11 @@ function Cue({ flow, stateId }: { readonly flow: TutorialFlow; readonly stateId:
   return (
     <div ref={place} className={styles.cue} hidden>
       <span className={styles.mark} />
-      {/* the finger: its tip on the point, shown only after a while of nothing done */}
+      {/* the finger: its tip on the point, shown after a while of nothing done (at once where it
+          leads) */}
       <span className={styles.finger}>
         <span className={styles.touch} />
-        <Pointer className={styles.hand} aria-hidden="true" size={30} strokeWidth={1.5} />
+        <Pointer className={styles.hand} aria-hidden="true" size={40} strokeWidth={2} />
       </span>
     </div>
   );
@@ -247,8 +303,14 @@ export function Tutorial() {
   return (
     <div className={styles.layer} data-tutorial={`${s.flow}:${state.id}`}>
       {s.at > 0 && (
-        // a tick for the step just done, popping and fading
-        <span key={s.at} className={styles.done} role="img" aria-label={t.tutorial.done}>
+        // a tick where the step was just done, popping and gone in a moment
+        <span
+          key={s.at}
+          ref={placeTick}
+          className={styles.done}
+          role="img"
+          aria-label={t.tutorial.done}
+        >
           <Check aria-hidden="true" size={30} strokeWidth={3} />
         </span>
       )}
