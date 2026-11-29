@@ -7,22 +7,18 @@ import {
   type SnsOrNone,
 } from "../core/sns.ts";
 import { settings } from "../data/sticker-store.ts";
+import { createStore } from "./store.ts";
 
 // The maker's SNS: one setting for all of one's own stickers, put in when a QR is made (the
 // stickers themselves are kept naming no one). An empty ID: no SNS. What is typed is kept as it
 // is; only a valid ID is put in a QR.
 
-type Listener = () => void;
 export type MySns = { readonly kind: SnsKind; readonly input: string };
 
-const state: { value: MySns; listeners: Set<Listener> } = {
-  value: { kind: 1, input: "" },
-  listeners: new Set(),
-};
+const store = createStore<MySns>({ kind: 1, input: "" });
 
 function publish(next: MySns, save: boolean): void {
-  state.value = next;
-  state.listeners.forEach((l) => l());
+  store.set(next);
   if (save) void settings.set("sns", { kind: next.kind, id: next.input }).catch(() => {});
 }
 
@@ -47,10 +43,7 @@ export function withMySns(sticker: Sticker, v: MySns): Sticker {
 }
 
 export const mySns = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): MySns => state.value,
+  subscribe: store.subscribe,
+  get: store.get,
   set: (next: MySns): void => publish(next, true),
 };

@@ -1,4 +1,5 @@
 import { events } from "../../data/events.ts";
+import { createStore } from "../store.ts";
 
 // Where the notebook is open: `flipped` leaves have been turned, so spread number `flipped` lies
 // open (its left half on the back of the last leaf turned, or the inside of the cover; its right
@@ -7,22 +8,18 @@ import { events } from "../../data/events.ts";
 
 export type BookPos = { readonly flipped: number; readonly side: "left" | "right" };
 
-type Listener = () => void;
+const posStore = createStore<BookPos>({ flipped: 0, side: "left" });
 
 const state: {
-  pos: BookPos;
   moved: boolean;
   faces: number;
   wide: boolean;
   turner: Turner | null;
-  listeners: Set<Listener>;
 } = {
-  pos: { flipped: 0, side: "left" },
   moved: false,
   faces: 1,
   wide: false,
   turner: null,
-  listeners: new Set(),
 };
 
 // Turns a leaf on screen, then calls `apply`; false when it cannot (the step applies at once).
@@ -41,38 +38,35 @@ const posOf = (face: number): BookPos => ({
 function set(pos: BookPos): void {
   const flipped = Math.max(0, Math.min(lastSpread(), pos.flipped));
   const side = pos.side;
-  if (flipped === state.pos.flipped && side === state.pos.side) return;
-  const turned = flipped !== state.pos.flipped;
-  state.pos = { flipped, side };
+  const now = posStore.get();
+  if (flipped === now.flipped && side === now.side) return;
+  const turned = flipped !== now.flipped;
   state.moved = true;
-  state.listeners.forEach((l) => l());
+  posStore.set({ flipped, side });
   if (turned) events.emit({ type: "page.turned", spread: flipped });
 }
 
 export const pagePosition = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): BookPos => state.pos,
+  subscribe: posStore.subscribe,
+  get: posStore.get,
   // whether the book has been turned at all since it opened (no page animates on first sight)
   moved: (): boolean => state.moved,
   // the half shown (on a wide screen, either half of the open spread)
-  face: (): number => faceOf(state.pos),
+  face: (): number => faceOf(posStore.get()),
   // the spread lying open
-  spread: (): number => state.pos.flipped,
+  spread: (): number => posStore.get().flipped,
 
   // the album tells how many pages (with the "+" at the end) there are and how wide it is
   configure: (faces: number, wide: boolean): void => {
     state.faces = Math.max(1, faces);
     state.wide = wide;
-    set(state.pos);
+    set(posStore.get());
   },
 
   // one step forward or back: turn a leaf (shown turning, unless `shown` says it already was),
   // or on a narrow screen slide to the other side
   step: (direction: -1 | 1, shown = false): void => {
-    const { flipped, side } = state.pos;
+    const { flipped, side } = posStore.get();
     const next: BookPos = state.wide
       ? { flipped: flipped + direction, side }
       : direction > 0

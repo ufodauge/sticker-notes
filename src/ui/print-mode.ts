@@ -1,25 +1,14 @@
 import { flushSync } from "react-dom";
+import { createStore } from "./store.ts";
 
-type Listener = () => void;
-const state: { printing: boolean; listeners: Set<Listener> } = {
-  printing: false,
-  listeners: new Set(),
-};
-
-function set(printing: boolean): void {
-  state.printing = printing;
-  state.listeners.forEach((l) => l());
-}
+const store = createStore(false);
 
 export const printMode = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): boolean => state.printing,
+  subscribe: store.subscribe,
+  get: store.get,
 };
 
 export function listenForPrint(signal: AbortSignal): void {
-  window.addEventListener("beforeprint", () => flushSync(() => set(true)), { signal });
-  window.addEventListener("afterprint", () => set(false), { signal });
+  window.addEventListener("beforeprint", () => flushSync(() => store.set(true)), { signal });
+  window.addEventListener("afterprint", () => store.set(false), { signal });
 }

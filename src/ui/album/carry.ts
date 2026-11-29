@@ -3,6 +3,7 @@ import { hasRoom, localOf, SURFACES, surfaceOf } from "../../core/surface.ts";
 import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
 import { frameOf } from "../scene/frame.ts";
+import { createStore } from "../store.ts";
 
 // A sticker held in the hand: peeled off a page or pulled out of the pocket, it leaves its place
 // and follows the finger above everything until it is put down. Held at a screen edge for a
@@ -21,35 +22,27 @@ export type Held = {
   readonly tipped?: { readonly x: number; readonly y: number };
 };
 
-type Listener = () => void;
-
 const EDGE_PX = 32;
 const EDGE_HOLD_MS = 480;
 // held on, it keeps turning, once each page has finished going over
 const EDGE_REPEAT_MS = 1600;
 
+const heldStore = createStore<Held | null>(null);
+
 const state: {
-  held: Held | null;
   layer: HTMLElement | null;
   peel: HTMLCanvasElement | null;
   edge: { side: -1 | 0 | 1; since: number; timer: ReturnType<typeof setTimeout> | undefined };
   turnPage: ((direction: -1 | 1) => void) | null;
-  listeners: Set<Listener>;
 } = {
-  held: null,
   layer: null,
   peel: null,
   edge: { side: 0, since: 0, timer: undefined },
   turnPage: null,
-  listeners: new Set(),
 };
 
-function publish(): void {
-  state.listeners.forEach((l) => l());
-}
-
-function place(x: number, y: number): void {
-  const o = state.held?.offset ?? { x: 0, y: 0 };
+function place(held: Held, x: number, y: number): void {
+  const o = held.offset ?? { x: 0, y: 0 };
   state.layer?.style.setProperty("--carry-x", `${x + o.x}px`);
   state.layer?.style.setProperty("--carry-y", `${y + o.y}px`);
 }
@@ -68,33 +61,29 @@ function watchEdge(x: number): void {
 }
 
 export const carry = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  held: (): Held | null => state.held,
+  subscribe: heldStore.subscribe,
+  held: heldStore.get,
 
   pickUp: (held: Held, x: number, y: number): void => {
-    state.held = held;
-    place(x, y);
-    publish();
+    place(held, x, y);
+    heldStore.set(held);
     events.emit({ type: "sticker.peeled", stickerId: held.stickerId });
   },
   move: (x: number, y: number): void => {
-    if (!state.held) return;
-    place(x, y);
+    const held = heldStore.get();
+    if (!held) return;
+    place(held, x, y);
     watchEdge(x);
   },
   // where the held sticker's centre is when the finger is at (x, y)
   centre: (x: number, y: number): { x: number; y: number } => {
-    const o = state.held?.offset ?? { x: 0, y: 0 };
+    const o = heldStore.get()?.offset ?? { x: 0, y: 0 };
     return { x: x + o.x, y: y + o.y };
   },
   putDown: (): void => {
     clearTimeout(state.edge.timer);
     state.edge = { side: 0, since: 0, timer: undefined };
-    state.held = null;
-    publish();
+    heldStore.set(null);
   },
 
   // the element the held sticker is drawn in (a ref callback)
@@ -161,7 +150,7 @@ export function dropTarget(x: number, y: number): DropTarget | undefined {
     if (!kind || u < 0 || u > 1 || v < 0 || v > 1) return null;
     const snap = stickerStore.getSnapshot();
     const placements = snap.status === "ready" ? snap.placements : [];
-    if (!hasRoom(kind, placements, state.held?.stickerId)) return undefined;
+    if (!hasRoom(kind, placements, heldStore.get()?.stickerId)) return undefined;
     return { kind: "page", pageId: id, x: u, y: v };
   };
   // the things lie above the album, the last drawn on top
@@ -191,7 +180,7 @@ export function dropTarget(x: number, y: number): DropTarget | undefined {
   if (!seen) return undefined;
   const snap = stickerStore.getSnapshot();
   const placements = snap.status === "ready" ? snap.placements : [];
-  if (!hasRoom("desk", placements, state.held?.stickerId)) return undefined;
+  if (!hasRoom("desk", placements, heldStore.get()?.stickerId)) return undefined;
   return { kind: "page", pageId: SURFACES.desk.id, x: seen.u, y: seen.v };
 }
 

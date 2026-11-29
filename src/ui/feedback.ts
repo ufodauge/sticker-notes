@@ -1,3 +1,5 @@
+import { createStore } from "./store.ts";
+
 export type Highlight = {
   readonly stickerId: string;
   // pocket: dropped into the pocket; lifted: just put on a page, not yet pressed down
@@ -15,7 +17,7 @@ export type Toast = {
 // a stamp pressed over the desk when a sticker comes from someone new: the nth person met
 export type Stamp = { readonly n: number; readonly id: number };
 
-export type Feedback = {
+type Feedback = {
   readonly toast: Toast | null;
   readonly highlight: Highlight | null;
   readonly stamp: Stamp | null;
@@ -23,23 +25,12 @@ export type Feedback = {
 
 const SHOW_MS = 6000;
 
-type Listener = () => void;
-const state: {
-  value: Feedback;
-  seq: number;
-  timer: ReturnType<typeof setTimeout> | undefined;
-  listeners: Set<Listener>;
-} = {
-  value: { toast: null, highlight: null, stamp: null },
+const store = createStore<Feedback>({ toast: null, highlight: null, stamp: null });
+const publish = store.set;
+const state: { seq: number; timer: ReturnType<typeof setTimeout> | undefined } = {
   seq: 0,
   timer: undefined,
-  listeners: new Set(),
 };
-
-function publish(next: Feedback): void {
-  state.value = next;
-  state.listeners.forEach((l) => l());
-}
 
 function showToast(t: Omit<Toast, "id"> | null): Toast | null {
   clearTimeout(state.timer);
@@ -50,28 +41,25 @@ function showToast(t: Omit<Toast, "id"> | null): Toast | null {
 }
 
 export const feedback = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): Feedback => state.value,
+  subscribe: store.subscribe,
+  get: store.get,
 
-  toast: (t: Omit<Toast, "id"> | null): void => publish({ ...state.value, toast: showToast(t) }),
+  toast: (t: Omit<Toast, "id"> | null): void => publish({ ...store.get(), toast: showToast(t) }),
 
   landed: (stickerId: string, effect: Highlight["effect"], t: Omit<Toast, "id"> | null): void =>
     publish({
-      ...state.value,
+      ...store.get(),
       highlight: { stickerId, effect, nonce: ++state.seq },
-      toast: t ? showToast(t) : state.value.toast,
+      toast: t ? showToast(t) : store.get().toast,
     }),
 
-  stamp: (n: number): void => publish({ ...state.value, stamp: { n, id: ++state.seq } }),
+  stamp: (n: number): void => publish({ ...store.get(), stamp: { n, id: ++state.seq } }),
   // the stamp has faded away
   unstamp: (id: number): void => {
-    if (state.value.stamp?.id === id) publish({ ...state.value, stamp: null });
+    if (store.get().stamp?.id === id) publish({ ...store.get(), stamp: null });
   },
 
   dismiss: (id: number): void => {
-    if (state.value.toast?.id === id) publish({ ...state.value, toast: null });
+    if (store.get().toast?.id === id) publish({ ...store.get(), toast: null });
   },
 };
