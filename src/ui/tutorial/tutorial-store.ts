@@ -5,30 +5,23 @@ import { settings, stickerStore, type Ready } from "../../data/sticker-store.ts"
 import { testFlag } from "../../data/test-flags.ts";
 import { DEBUG_BUILD } from "../debug-build.ts";
 import { feedback } from "../feedback.ts";
+import { createStore } from "../store.ts";
 
 // The first time through: which flow (core/flows.ts) and how far it has got. It moves on by the
 // album's own events (data/events.ts), as each thing is done.
 
-type Listener = () => void;
-const state: { value: TutorialState | null; listeners: Set<Listener> } = {
-  value: null,
-  listeners: new Set(),
-};
+// null until it is known whether there is one
+const store = createStore<TutorialState | null>(null);
 
 function publish(next: TutorialState, save = true): void {
-  if (state.value === next) return;
-  state.value = next;
-  state.listeners.forEach((l) => l());
+  if (store.get() === next) return;
+  store.set(next);
   if (save) void settings.set("tutorial", next).catch(() => {});
 }
 
 export const tutorial = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  // null until it is known whether there is one
-  get: (): TutorialState | null => state.value,
+  subscribe: store.subscribe,
+  get: store.get,
   // the last card's button
   finish: (): void => events.emit({ type: "tutorial.finish" }),
   // from the menu: the first visit's way through, on the stickers there are
@@ -39,7 +32,7 @@ export const tutorial = {
 
 // each event moves the flow on when it is the one waited for; at its end, it is done
 events.on((e) => {
-  const s = state.value;
+  const s = store.get();
   if (!s || "done" in s) return;
   // making may be declined. Put away with nothing made (a sticker made moves the flow on before
   // its dialog goes): the first visit goes on all the same; someone brought by a link has stuck
@@ -82,13 +75,13 @@ function arrive(): void {
 
 // whether one made now is given back to the sticker that brought the person (the link's flow)
 export const givesBack = (): boolean => {
-  const s = state.value;
+  const s = store.get();
   return !!s && "flow" in s && s.flow === "tutorial.received" && stateOf(s)?.id === "create";
 };
 
 // whether the sticker being made is the tutorial's: one's first, made at once from the picture
 export const makesAtOnce = (): boolean => {
-  const s = state.value;
+  const s = store.get();
   if (!s || !("flow" in s)) return false;
   const id = stateOf(s)?.id;
   return (

@@ -1,10 +1,10 @@
 import { lightAt, phaseOf, type Light, type Phase } from "../../core/daylight.ts";
+import { createStore } from "../store.ts";
 
 // The hour on the device's clock, which alone decides the light on the desk. It moves on by
 // itself each minute. Debug builds can set another hour to look at (`debug` only).
 
-export type Daylight = { readonly minutes: number; readonly light: Light; readonly phase: Phase };
-type Listener = () => void;
+type Daylight = { readonly minutes: number; readonly light: Light; readonly phase: Phase };
 
 const nowMinutes = () => {
   const d = new Date();
@@ -16,29 +16,23 @@ const make = (minutes: number): Daylight => {
   return { minutes, light, phase: phaseOf(light, minutes) };
 };
 
-const state: {
-  value: Daylight;
-  shifted: number | null;
-  listeners: Set<Listener>;
-} = { value: make(nowMinutes()), shifted: null, listeners: new Set() };
+const store = createStore(make(nowMinutes()));
+const state: { shifted: number | null } = { shifted: null };
 
 function publish(): void {
-  state.value = make(state.shifted ?? nowMinutes());
+  const next = make(state.shifted ?? nowMinutes());
   // shiny stickers anywhere (the pocket, dialogs) catch the same light
   const root = document.documentElement.style;
-  const { light } = state.value;
+  const { light } = next;
   root.setProperty("--light-x", (light.sunX * light.sun).toFixed(3));
   root.setProperty("--glint", Math.max(light.sun, light.lamp * 0.8).toFixed(3));
   root.setProperty("--warm", light.warm.toFixed(3));
-  state.listeners.forEach((l) => l());
+  store.set(next);
 }
 
 export const daylight = {
-  subscribe: (l: Listener): (() => void) => {
-    state.listeners.add(l);
-    return () => state.listeners.delete(l);
-  },
-  get: (): Daylight => state.value,
+  subscribe: store.subscribe,
+  get: store.get,
   // debug only: look at another hour (null: the clock again)
   shift: (minutes: number | null): void => {
     state.shifted = minutes;
