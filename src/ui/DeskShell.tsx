@@ -2,7 +2,7 @@ import { useReducer, useSyncExternalStore, type Dispatch, type ReactNode } from 
 import { stickerStore, type Ready, type StoredSticker } from "../data/sticker-store.ts";
 import { initialState, reducer, type AppAction, type AppState } from "./app-state.ts";
 import common from "./common.module.css";
-import { debug } from "./debug.ts";
+import { debug } from "./debug/debug.ts";
 import { imageDrop, openCreate } from "./desk-actions.ts";
 import styles from "./DeskShell.module.css";
 import { feedback, type Highlight } from "./feedback.ts";

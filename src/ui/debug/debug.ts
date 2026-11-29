@@ -1,5 +1,5 @@
-import { settings } from "../data/settings.ts";
-import { createStore } from "./store.ts";
+import { settings } from "../../data/settings.ts";
+import { createStore } from "../store.ts";
 
 // Debug mode: opening the app with `?debug` once turns it on (it is remembered); a bug button in
 // the toolbar then opens the debug menu. In the browser console, `stickerNotesDebug.unlockAll()`

@@ -12,14 +12,14 @@ import type { AppAction, AppState } from "./app-state.ts";
 import { pocketOf } from "./desk-actions.ts";
 import { BackDialog } from "./dialogs/back/BackDialog.tsx";
 import { CreateDialog } from "./dialogs/create/CreateDialog.tsx";
-import { DebugDialog } from "./dialogs/debug/DebugDialog.tsx";
+import { DebugDialog } from "./debug/DebugDialog.tsx";
 import { MenuDialog } from "./dialogs/menu/MenuDialog.tsx";
 import { PeopleDialog } from "./dialogs/people/PeopleDialog.tsx";
 import { PrintDialog } from "./dialogs/print/PrintDialog.tsx";
 import { PrinterCopy } from "./dialogs/print/Sheets.tsx";
 import { QrDialog } from "./dialogs/QrDialog.tsx";
 import { feedback } from "./feedback.ts";
-import { flowPanel } from "./flows/flow-panel.ts";
+import { flowPanel } from "./debug/flow-panel.ts";
 import { giveBack } from "./give-back.ts";
 import { printMode } from "./print-mode.ts";
 import { Stamp } from "./Stamp.tsx";
@@ -29,7 +29,7 @@ import { makesAtOnce, tutorial } from "./tutorial/tutorial-store.ts";
 
 // Debug builds only: the flow view (a plain build leaves the panel's chunk out)
 const FlowPanel = __DEBUG__
-  ? lazy(() => import("./flows/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
+  ? lazy(() => import("./debug/FlowPanel.tsx").then((m) => ({ default: m.FlowPanel })))
   : null;
 
 type Props = {

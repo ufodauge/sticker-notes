@@ -2,7 +2,7 @@ import { MATERIAL_KINDS, MATERIALS, type MaterialKind } from "../../../core/mate
 import { peopleOf } from "../../../core/people.ts";
 import { settings } from "../../../data/settings.ts";
 import { stickerStore } from "../../../data/sticker-store.ts";
-import { debug } from "../../debug.ts";
+import { debug } from "../../debug/debug.ts";
 import { createStore } from "../../store.ts";
 
 // Which materials the maker has already met in the picker. One that has opened up since (more

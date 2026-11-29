@@ -4,7 +4,7 @@ import type { Ready } from "../data/sticker-store.ts";
 import { AlbumChooser } from "./album/AlbumChooser.tsx";
 import { PageIndicator } from "./album/PageIndicator.tsx";
 import common from "./common.module.css";
-import { debug } from "./debug.ts";
+import { debug } from "./debug/debug.ts";
 import { availableMaterials, materialsSeen } from "./dialogs/create/materials-seen.ts";
 import { giveBack } from "./give-back.ts";
 import { debugText, t } from "./messages.ts";

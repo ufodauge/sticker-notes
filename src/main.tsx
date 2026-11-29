@@ -7,7 +7,7 @@ import { Desk } from "./ui/Desk.tsx";
 import { chooseDesk } from "./ui/desk-choice.ts";
 import { listenForPrint } from "./ui/print-mode.ts";
 import { listenForShine } from "./ui/shine.ts";
-import { startDebug } from "./ui/debug.ts";
+import { startDebug } from "./ui/debug/debug.ts";
 import { followClock } from "./ui/scene/clock.ts";
 import { startTutorial } from "./ui/tutorial/tutorial-store.ts";
 import { react } from "./ui/reactions.ts";

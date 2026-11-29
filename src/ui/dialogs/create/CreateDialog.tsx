@@ -17,7 +17,7 @@ import { NO_SNS } from "../../../core/sns.ts";
 import { loadImageFile } from "../../../data/image.ts";
 import { stickerStore, type AddResult } from "../../../data/sticker-store.ts";
 import common from "../../common.module.css";
-import { debug } from "../../debug.ts";
+import { debug } from "../../debug/debug.ts";
 import { Dialog } from "../../Dialog.tsx";
 import { useCloseDialog } from "../../dialog-context.ts";
 import { t } from "../../messages.ts";
