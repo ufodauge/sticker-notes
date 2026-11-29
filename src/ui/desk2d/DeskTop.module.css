@@ -1,6 +1,6 @@
 /*
  * The top of the desk (part of the scene, not the wireframe UI). Sizes are in pages: --pw is a
- * page of the album as it is shown (set on the table in App.module.css).
+ * page of the album as it is shown (set on the table in FlatDesk.module.css).
  */
 
 /* the bare desk: stickers can lie anywhere on the wood */

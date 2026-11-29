@@ -1,14 +1,14 @@
-import { Drawer } from "./things/Drawer.tsx";
-import { Pocket } from "./things/Pocket.tsx";
-import styles from "./App.module.css";
-import { finishLeaving, pocketOf } from "./desk-actions.ts";
-import { DeskShell } from "./DeskShell.tsx";
-import { Overlays } from "./Overlays.tsx";
-import { DeskView } from "./scene/DeskView.tsx";
+import { Drawer } from "../things/Drawer.tsx";
+import { Pocket } from "../things/Pocket.tsx";
+import styles from "./FlatDesk.module.css";
+import { finishLeaving, pocketOf } from "../desk-actions.ts";
+import { DeskShell } from "../DeskShell.tsx";
+import { Overlays } from "../Overlays.tsx";
+import { DeskView } from "./DeskView.tsx";
 
 // The 2D desk: the toolbar, the desk with the album, the drawer and the pocket, and what lies
 // over them (DeskShell and Overlays, shared with the 3D desk).
-export function App() {
+export function FlatDesk() {
   return (
     <DeskShell albums>
       {({ ready, stickers, app, dispatch, highlight, toolbar, drop }) => (

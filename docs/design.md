@@ -21,9 +21,10 @@
 ## 画面の組み立て(コードの地図)
 
 - `src/ui/DeskShell.tsx`: 二つの机の共通の外枠(ストアの読み出しとエラー表示、`app-state.ts` の reducer、強調、ツールバー、画像のドロップ)。机はそこから受け取って並べる
-- `src/ui/App.tsx`: 2D の机。ツールバー、場面、上に重なるものを並べるだけ
+- `src/ui/desk2d/FlatDesk.tsx`: 2D の机。ツールバー、場面、上に重なるものを並べるだけ
 - 2D の机と 3D の机で同じ部品: `src/ui/Toolbar.tsx`(ツールバー)、`Overlays.tsx`(机の上に重なるもの: 選んだシールの帯、持ち運び中のシール、チュートリアル、スタンプ、トースト、ダイアログ類、印刷用の写し)、`desk-actions.ts`(作るを開く、捨てたシールを引き出しへ、画像のドロップ、ポケットの中身)、`app-state.ts`(どのダイアログが開いているか、選んだシール)
-- 場面: `src/ui/scene/DeskView.tsx`(画面より広い机、木目、机に貼ったシール、真ん中のシール帳)、`DeskTop.tsx`(机に貼ったシールの扱い)、`clock.ts`(端末の時計。シールの光沢の変数を書く)
+- 2D の机の場面: `src/ui/desk2d/DeskView.tsx`(画面より広い机、木目、机に貼ったシール、真ん中のシール帳)、`DeskTop.tsx`(机に貼ったシールの扱い)
+- どちらの机でも使う小さな部品: `src/ui/shared/`(`Dialog.tsx`、`StickerView.tsx`、`PixelIcon.tsx`、`Toast.tsx`、`messages.ts`(画面の文言)、`store.ts`(小さなストアの `createStore`)、`clock.ts`(端末の時計。シールの光沢の変数を書く)など)
 - シール帳: `src/ui/album/`(ページめくり、剥がす・貼る)
 - 机の上の物: `src/ui/things/`(ポケット `Pocket.tsx`・`PocketDialog.tsx`、机の引き出し(捨てたシールが入り、取り出せる。`Drawer.tsx`・`DrawerDialog.tsx`・`drawer.ts`)、中のシールの散らばり `jumble.ts`)
 - どちらの机か: `src/ui/Desk.tsx`(3D の机か 2D の机を出す)、`desk-choice.ts`(WebGL がない・遅すぎる端末は 2D の机。`?room`、`?flat` で選べる)

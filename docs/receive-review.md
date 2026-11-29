@@ -25,7 +25,7 @@ QRやリンク(`<app>#v1.<本文>`)から初めてアプリを開いた人が見
 
 1. 受け取り直後だけ、トーストの代わりに(または続けて)短い案内を出す。「ステッカー帳に貼った。自分のステッカーも作って交換できる」と、作成ダイアログを開くボタン1つ。変更: `src/ui/received.ts`(文言とアクション)、`src/ui/shared/Toast.tsx` と `Toast.module.css`、`src/ui/shared/feedback.ts`(アクション付きトースト)。
 2. 受け取り件数が0枚から1枚になった初回だけ、トーストを長く(消えない)にして「元に戻す」を残す。初回かどうかは `src/data/settings.ts` に「案内済み」を持たせる。変更: `src/data/settings.ts`、`src/ui/received.ts`、`src/ui/shared/Toast.tsx`。
-3. 自分のステッカーがまだ0枚のとき、作るボタンに文字ラベル(「作る」)を添える。または空のページの点線枠に1行「画像から作る」を書く。変更: `src/ui/App.tsx`、`src/ui/App.module.css`、`src/ui/album/PageCanvas.tsx`。
+3. 自分のステッカーがまだ0枚のとき、作るボタンに文字ラベル(「作る」)を添える。または空のページの点線枠に1行「画像から作る」を書く。変更: `src/ui/desk2d/FlatDesk.tsx`、`src/ui/desk2d/FlatDesk.module.css`、`src/ui/album/PageCanvas.tsx`。
 
 ## 実装済み
 
