@@ -1,4 +1,4 @@
-import { settings } from "../data/sticker-store.ts";
+import { settings } from "../data/settings.ts";
 import { hasWebGL } from "../data/platform.ts";
 import { testFlag } from "../data/test-flags.ts";
 import { createStore } from "./store.ts";

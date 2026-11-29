@@ -1,5 +1,5 @@
 import type { SettingValue } from "../../../data/settings.ts";
-import { settings } from "../../../data/sticker-store.ts";
+import { settings } from "../../../data/settings.ts";
 import { createStore } from "../../store.ts";
 
 const REMIND_EVERY = 10;

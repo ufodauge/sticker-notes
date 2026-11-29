@@ -29,6 +29,6 @@
 7. 二つの机の共通の外枠 `DeskShell`。3D の時刻・天気を時計のストアへ。`feedback.landed` を `AppEvent` に
 8. 光の計算を一つに(`roomLightAt` に寄せる)。平らな机に重ねていた光の層(窓の光、植物の影、夕暮れ・夜の色)は 2026-11-29 に消した(オーナー決定)。シールの光沢だけ `roomLightAt` から — 済み
 9. ディレクトリの移動(app / shared / album / things / desk2d / room / debug)。ファイルの移動だけを一つずつ
-10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)
+10. データの小さな整理(`settings` を `data/settings.ts` へ、見本の種まきを分ける)— 済み(種まきは `data/seed.ts`)
 
 複数のシール帳は 2026-11-29 に入った。5・6 と 8・10 を並行して進め、そのあと 7、最後に 9。9 はほかと重ねない。

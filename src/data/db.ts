@@ -49,7 +49,13 @@ async function fileIntoFirstAlbum(tx: Upgrade): Promise<void> {
   ]);
 }
 
-export function openStickerDb(): Promise<Db> {
+// the one connection to the database (the stickers and the settings), opened when first asked for
+export const stickerDb = (() => {
+  const cache: { p?: Promise<Db> } = {};
+  return () => (cache.p ??= openStickerDb());
+})();
+
+function openStickerDb(): Promise<Db> {
   return openDB<StickerDb>(DB_NAME, DB_VERSION, {
     upgrade(db, oldVersion, _newVersion, tx) {
       if (oldVersion < 1) {

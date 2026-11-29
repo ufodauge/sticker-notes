@@ -1,4 +1,4 @@
-import { settings } from "../data/sticker-store.ts";
+import { settings } from "../data/settings.ts";
 import { createStore } from "./store.ts";
 
 // Debug mode: opening the app with `?debug` once turns it on (it is remembered); a bug button in

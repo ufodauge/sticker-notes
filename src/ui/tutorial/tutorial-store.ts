@@ -1,7 +1,9 @@
 import { stateOf, step } from "../../core/flows.ts";
 import { DONE, chooseFlow, sampleStickers, type TutorialState } from "../../core/tutorial.ts";
 import { events } from "../../data/events.ts";
-import { settings, stickerStore, type Ready } from "../../data/sticker-store.ts";
+import { pocketFromFriend, seedSamples } from "../../data/seed.ts";
+import { settings } from "../../data/settings.ts";
+import { stickerStore, type Ready } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
 import { feedback } from "../feedback.ts";
 import { createStore } from "../store.ts";
@@ -66,9 +68,9 @@ const made: { id: string | null } = { id: null };
 // a friend's sticker comes: it flies into the pocket, a moment after one's own is on the page
 function arrive(): void {
   setTimeout(() => {
-    void stickerStore
-      .pocketFromFriend(sampleStickers().friend)
-      .then((id) => feedback.landed(id, "pocket", null));
+    void pocketFromFriend(sampleStickers().friend).then((id) =>
+      feedback.landed(id, "pocket", null),
+    );
   }, 1100);
 }
 
@@ -112,7 +114,7 @@ export function startTutorial(arrivedByLink: boolean): void {
     async ([saved, snap]) => {
       const first = chooseFlow({ saved, stickers: snap.stickers.length, arrivedByLink });
       if (!saved && "flow" in first && first.flow === "tutorial.start") {
-        await stickerStore.seedSamples(sampleStickers().pages);
+        await seedSamples(sampleStickers().pages);
       }
       publish(first);
     },

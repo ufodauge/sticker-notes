@@ -1,4 +1,3 @@
-import * as v from "valibot";
 import {
   applyChange,
   autoPlace,
@@ -14,12 +13,12 @@ import {
   type PlacementChange,
 } from "../core/album.ts";
 import { parseBackup, planMerge, serializeBackup, type BackupError } from "../core/backup.ts";
-import { decodeBody, encodeBody, stickerIdOf, type Sticker } from "../core/payload.ts";
+import { decodeBody, type Sticker } from "../core/payload.ts";
 import {
   addAlbum,
   addToPocket,
   applyMerge,
-  openStickerDb,
+  stickerDb,
   deleteEmptyPage,
   forgetPlacements,
   fromDrawer,
@@ -33,7 +32,7 @@ import {
 } from "./db.ts";
 import { events } from "./events.ts";
 import { requestPersist } from "./platform.ts";
-import { SETTINGS, type SettingKey, type SettingValue } from "./settings.ts";
+import { settings } from "./settings.ts";
 import { isSurface } from "../core/surface.ts";
 
 export type { AddResult };
@@ -87,11 +86,6 @@ function opened(base: Omit<Ready, "album" | "pages">, chosen: string | null): Re
 const withPage = (snap: Ready, page: Page | undefined): Ready =>
   page ? { ...snap, pages: [...snap.pages, page], allPages: [...snap.allPages, page] } : snap;
 
-const dbPromise = (() => {
-  const cache: { p?: ReturnType<typeof openStickerDb> } = {};
-  return () => (cache.p ??= openStickerDb());
-})();
-
 function publish(next: StoreSnapshot): void {
   state.snapshot = next;
   state.listeners.forEach((l) => l());
@@ -99,7 +93,7 @@ function publish(next: StoreSnapshot): void {
 
 async function refresh(): Promise<void> {
   try {
-    const db = await dbPromise();
+    const db = await stickerDb();
     state.chosen ??= await settings.get("album");
     const read = await readAll(db);
     // there is always an album to open (the database starts with one; this is in case)
@@ -157,7 +151,7 @@ export const stickerStore = {
   getSnapshot: (): StoreSnapshot => state.snapshot,
 
   add: async (id: string, body: Uint8Array, origin: StickerOrigin): Promise<AddResult> => {
-    const result = await addToPocket(await dbPromise(), {
+    const result = await addToPocket(await stickerDb(), {
       id,
       body,
       origin,
@@ -166,35 +160,6 @@ export const stickerStore = {
     await refresh();
     if (result.kind === "added") void requestPersist().catch(() => undefined);
     return result;
-  },
-
-  // The stickers the album starts with, stuck one after another on its first page.
-  // by page: the first page's stickers, then a new page's (each on its left half, where a phone
-  // looks first)
-  // (into the first album: it is opened first)
-  seedSamples: async (pages: readonly (readonly Sticker[])[]): Promise<void> => {
-    const first = ready()?.albums[0];
-    if (first) await stickerStore.openAlbum(first.id);
-    for (const [i, samples] of pages.entries()) {
-      const pageId = crypto.randomUUID();
-      for (const [j, sticker] of samples.entries()) {
-        const body = encodeBody(sticker);
-        const id = await stickerIdOf(body);
-        await stickerStore.add(id, body, "sample");
-        await stickerStore.place(
-          id,
-          i === 0 ? { near: undefined } : { pageId, change: { x: 0.25, y: 0.3 + j * 0.2 } },
-        );
-      }
-    }
-  },
-
-  // the tutorial's friend's sticker into the pocket, received (it names no one); its ID
-  pocketFromFriend: async (sticker: Sticker): Promise<string> => {
-    const body = encodeBody(sticker);
-    const id = await stickerIdOf(body);
-    await stickerStore.add(id, body, "received");
-    return id;
   },
 
   // Out of the pocket and onto a page: at a point on a page (a page that does not exist yet is
@@ -236,17 +201,17 @@ export const stickerStore = {
         : atPoint(at.pageId, at.change);
     publish({ ...withPage(snap, newPage), placements: [...snap.placements, placement] });
     events.emit({ type: "sticker.placed", stickerId });
-    await savePlacement(await dbPromise(), placement, newPage);
+    await savePlacement(await stickerDb(), placement, newPage);
   },
 
   // thrown off the album: into the drawer, to be taken out again if wanted
   toDrawer: async (stickerId: string): Promise<boolean> => {
-    const done = await toDrawer(await dbPromise(), stickerId);
+    const done = await toDrawer(await stickerDb(), stickerId);
     await refresh();
     return done;
   },
   fromDrawer: async (stickerId: string): Promise<void> => {
-    await fromDrawer(await dbPromise(), stickerId);
+    await fromDrawer(await stickerDb(), stickerId);
     await refresh();
   },
 
@@ -260,7 +225,7 @@ export const stickerStore = {
     const changed = applyChange(current, change);
     const next = change.front ? bringToFront(snap.placements, changed) : changed;
     publish({ ...snap, placements: snap.placements.map((p) => (p.id === placementId ? next : p)) });
-    await (await dbPromise()).put("placements", next);
+    await (await stickerDb()).put("placements", next);
   },
 
   moveTo: async (
@@ -286,7 +251,7 @@ export const stickerStore = {
       placements: snap.placements.map((p) => (p.id === placementId ? next : p)),
     });
     events.emit({ type: "sticker.placed", stickerId: current.stickerId });
-    await savePlacement(await dbPromise(), next, newPage);
+    await savePlacement(await stickerDb(), next, newPage);
   },
 
   // Off the page and back into the pocket.
@@ -296,11 +261,11 @@ export const stickerStore = {
     const gone = snap.placements.find((p) => p.id === placementId);
     publish({ ...snap, placements: snap.placements.filter((p) => p.id !== placementId) });
     if (gone) events.emit({ type: "sticker.pocketed", stickerId: gone.stickerId });
-    await (await dbPromise()).delete("placements", placementId);
+    await (await stickerDb()).delete("placements", placementId);
   },
 
   deletePage: async (pageId: string): Promise<void> => {
-    if (await deleteEmptyPage(await dbPromise(), pageId)) await refresh();
+    if (await deleteEmptyPage(await stickerDb(), pageId)) await refresh();
   },
 
   // Another album out of the stand, laid open on the desk (the open one goes back).
@@ -322,17 +287,17 @@ export const stickerStore = {
     if (!snap || !album) return;
     publish({ ...snap, albums: [...snap.albums, album] });
     events.emit({ type: "album.added", albumId: album.id });
-    await addAlbum(await dbPromise(), album);
+    await addAlbum(await stickerDb(), album);
     await stickerStore.openAlbum(album.id);
   },
 
   exportBackup: async (): Promise<string> =>
-    serializeBackup(await readAll(await dbPromise()), new Date()),
+    serializeBackup(await readAll(await stickerDb()), new Date()),
 
   importBackup: async (text: string): Promise<ImportResult> => {
     const parsed = await parseBackup(text);
     if (!parsed.ok) return parsed;
-    const db = await dbPromise();
+    const db = await stickerDb();
     const plan = planMerge(await readAll(db), parsed.data, {
       id: crypto.randomUUID(),
       created: todayLocal(),
@@ -340,18 +305,5 @@ export const stickerStore = {
     await applyMerge(db, plan);
     await refresh();
     return { ok: true, stickers: plan.stickers.length, skipped: parsed.skipped };
-  },
-};
-
-export const settings = {
-  get: async <K extends SettingKey>(key: K): Promise<SettingValue<K> | null> => {
-    const raw = (await (await dbPromise()).get("settings", key))?.value;
-    const r = v.safeParse(SETTINGS[key], raw);
-    return r.success ? (r.output as SettingValue<K>) : null;
-  },
-  // resolves once the write is committed (not just requested), so a reload right after keeps it
-  set: async <K extends SettingKey>(key: K, value: SettingValue<K>): Promise<void> => {
-    const tx = (await dbPromise()).transaction("settings", "readwrite");
-    await Promise.all([tx.store.put({ key, value }), tx.done]);
   },
 };

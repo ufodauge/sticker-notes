@@ -88,7 +88,7 @@ UI の規則:
 
 - 外から来る値(バックアップファイル、IndexedDB の設定値、ステッカーの SNS ID)は valibot のスキーマで検証する。`typeof` の手書きの連鎖を書かない
 - レコードの型はスキーマから `v.InferOutput` で導く(`core/album.ts` の `PlacementSchema`)
-- 設定値はキーとスキーマを `data/settings.ts` の `SETTINGS` に並べ、読み出しで必ず通す
+- 設定値はキーとスキーマを `data/settings.ts` の `SETTINGS` に並べ、読み出しで必ず通す(読み書きは同じファイルの `settings`)
 - バイナリのペイロード(`core/payload.ts`)はビット単位の仕様なので手書きのまま
 
 ## 8. React の実装規約

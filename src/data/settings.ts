@@ -2,6 +2,7 @@ import * as v from "valibot";
 import { LocalDateSchema } from "../core/album.ts";
 import { MATERIAL_KINDS } from "../core/material.ts";
 import { SNS_KINDS } from "../core/sns.ts";
+import { stickerDb } from "./db.ts";
 
 const TutorialSchema = v.union([
   v.object({
@@ -30,3 +31,18 @@ export const SETTINGS = {
 
 export type SettingKey = keyof typeof SETTINGS;
 export type SettingValue<K extends SettingKey> = v.InferOutput<(typeof SETTINGS)[K]>;
+
+// The settings, kept in the database beside the stickers. One that is missing or no longer fits
+// its schema reads as null.
+export const settings = {
+  get: async <K extends SettingKey>(key: K): Promise<SettingValue<K> | null> => {
+    const raw = (await (await stickerDb()).get("settings", key))?.value;
+    const r = v.safeParse(SETTINGS[key], raw);
+    return r.success ? (r.output as SettingValue<K>) : null;
+  },
+  // resolves once the write is committed (not just requested), so a reload right after keeps it
+  set: async <K extends SettingKey>(key: K, value: SettingValue<K>): Promise<void> => {
+    const tx = (await stickerDb()).transaction("settings", "readwrite");
+    await Promise.all([tx.store.put({ key, value }), tx.done]);
+  },
+};
