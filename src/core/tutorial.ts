@@ -2,7 +2,6 @@ import type { FlowAt } from "./flows.ts";
 import { madeUpSticker } from "./made-up.ts";
 import type { MaterialKind } from "./material.ts";
 import type { Sticker } from "./payload.ts";
-import { NO_SNS } from "./sns.ts";
 
 // The first time through, shown by doing (the flows "tutorial.start" and "tutorial.received" in
 // flows.ts). Two ways in: opened as it is (the album starts with a few sample stickers to learn
@@ -28,14 +27,13 @@ export function chooseFlow(input: {
 
 // The stickers the album starts with: little creatures in the materials there are to make, so
 // the first look shows what a sticker can be. Two on the first page; one waits on the second, so
-// that turning the page finds something. And one more, "from a friend", that arrives in the pocket
-// near the end: the way stickers come to the album.
+// that turning the page finds something. They are samples, and say so (none pretends to come from
+// a friend: 2026-11-30).
 const SAMPLES: readonly (readonly [seed: number, material: MaterialKind])[] = [
   [101, "puffy"],
   [202, "holo"],
   [303, "glitter"],
 ];
-const FRIEND: readonly [seed: number, material: MaterialKind] = [222, "puffy"];
 
 const sample = ([seed, kind]: readonly [number, MaterialKind]): Sticker => ({
   ...madeUpSticker(seed),
@@ -44,17 +42,8 @@ const sample = ([seed, kind]: readonly [number, MaterialKind]): Sticker => ({
   material: { kind, tone: 0 },
 });
 
-export type Samples = {
-  // by page: the first page's, then the second's
-  readonly pages: readonly (readonly Sticker[])[];
-  readonly friend: Sticker;
-};
-
-export function sampleStickers(): Samples {
+// by page: the first page's, then the second's
+export function sampleStickers(): readonly (readonly Sticker[])[] {
   const all = SAMPLES.map(sample);
-  // the friend is made up: their sticker names no one, so it counts no person
-  return {
-    pages: [all.slice(0, 2), all.slice(2)],
-    friend: { ...sample(FRIEND), snsKind: NO_SNS, snsId: "" },
-  };
+  return [all.slice(0, 2), all.slice(2)];
 }

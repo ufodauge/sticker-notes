@@ -1,7 +1,7 @@
-import { stateOf, step } from "../../core/flows.ts";
+import { FLOWS, stateOf, step } from "../../core/flows.ts";
 import { DONE, chooseFlow, sampleStickers, type TutorialState } from "../../core/tutorial.ts";
 import { events } from "../../data/events.ts";
-import { pocketFromFriend, seedSamples } from "../../data/seed.ts";
+import { seedSamples } from "../../data/seed.ts";
 import { settings } from "../../data/settings.ts";
 import { stickerStore, type Ready } from "../../data/sticker-store.ts";
 import { testFlag } from "../../data/test-flags.ts";
@@ -35,13 +35,12 @@ events.on((e) => {
   const s = store.get();
   if (!s || "done" in s) return;
   // making may be declined. Put away with nothing made (a sticker made moves the flow on before
-  // its dialog goes): the first visit goes on all the same; someone brought by a link has stuck
-  // what they came with, and is done
+  // its dialog goes): the first visit has no sticker of its own to show, and goes to its last
+  // card; someone brought by a link has stuck what they came with, and is done
   if (e.type === "create.closed") {
     const id = stateOf(s)?.id;
     if (s.flow === "tutorial.start" && id === "making") {
-      publish({ ...s, at: s.at + 1 });
-      arrive();
+      publish({ ...s, at: FLOWS[s.flow].states.findIndex((st) => st.id === "outro") });
       return;
     }
     if (s.flow === "tutorial.received" && id === "create") {
@@ -58,20 +57,10 @@ events.on((e) => {
   const next = step(s, e.type);
   if (next === s) return;
   publish(stateOf(next)?.on === undefined ? DONE : { ...s, at: next.at });
-  if (s.flow === "tutorial.start" && stateOf(next)?.id === "pocket") arrive();
 });
 
 // the sticker just made (its own placing is passed over)
 const made: { id: string | null } = { id: null };
-
-// a friend's sticker comes: it flies into the pocket, a moment after one's own is on the page
-function arrive(): void {
-  setTimeout(() => {
-    void pocketFromFriend(sampleStickers().friend).then((id) =>
-      events.emit({ type: "sticker.landed", stickerId: id, how: "pocket" }),
-    );
-  }, 1100);
-}
 
 // whether one made now is given back to the sticker that brought the person (the link's flow)
 export const givesBack = (): boolean => {
@@ -113,7 +102,7 @@ export function startTutorial(arrivedByLink: boolean): void {
     async ([saved, snap]) => {
       const first = chooseFlow({ saved, stickers: snap.stickers.length, arrivedByLink });
       if (!saved && "flow" in first && first.flow === "tutorial.start") {
-        await seedSamples(sampleStickers().pages);
+        await seedSamples(sampleStickers());
       }
       publish(first);
     },

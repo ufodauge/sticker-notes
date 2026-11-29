@@ -33,7 +33,7 @@ const savedTutorial = (page: Page) =>
       }),
   );
 
-test("a first visit learns on the samples: peel, stick, turn, take a friend's from the pocket, make one", async ({
+test("a first visit learns on the samples: peel, stick, turn, make one, show its QR", async ({
   page,
 }) => {
   await page.goto("/");
@@ -73,17 +73,23 @@ test("a first visit learns on the samples: peel, stick, turn, take a friend's fr
   await page.locator('input[type="file"]').setInputFiles("test/fixtures/sample.png");
   await expect(page.getByRole("img", { name: "作成中のステッカー" })).toHaveCount(0);
 
-  // it goes straight on the page; then a friend's sticker comes into the pocket
+  // it goes straight on the page, and beats there: shown to a friend, it is an exchange. Nothing
+  // made up arrives from anyone (the pocket stays empty)
   await expect(page.getByRole("dialog", { name: "交換用のQR" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "シール", exact: true })).toBeVisible();
-  await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:pocket");
-  await expect(pocketButton(page)).toHaveAccessibleName("ポケット(1枚)");
-  await expect(page.getByRole("dialog", { name: "シールの交換" })).toHaveCount(0);
-  await page.getByRole("button", { name: /^ポケット/ }).click();
-  // only the friend's is in it: one's own went on the page
-  await expect(page.getByRole("button", { name: /を手に取る$/ })).toHaveCount(1);
-  await page.getByRole("button", { name: "シール を手に取る", exact: true }).click();
-  await page.getByRole("button", { name: "はがしてページに貼る" }).click();
+  const own = page.getByRole("button", { name: "シール", exact: true });
+  await expect(own).toBeVisible();
+  await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:give");
+  await expect(page.locator('[data-tutorial] [data-mark="ring"]')).toBeVisible();
+  await expect(pocketButton(page)).toHaveAccessibleName("ポケット(0枚)");
+  await own.click();
+  // chosen, its bar's QR button is what beats now
+  const showQr = page.getByRole("toolbar").getByRole("button", { name: "交換用のQR" });
+  await expect(showQr).toBeVisible();
+  await showQr.click();
+  const qr = page.getByRole("dialog", { name: "交換用のQR" });
+  await expect(qr).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(qr).toHaveCount(0);
   await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
   await page
     .getByRole("dialog", { name: "シールの交換" })
@@ -99,7 +105,9 @@ test("a first visit learns on the samples: peel, stick, turn, take a friend's fr
   ).not.toHaveCount(0);
 });
 
-test("making may be declined: the friend's sticker comes all the same", async ({ page }) => {
+test("making may be declined: with nothing of one's own to show, the last card", async ({
+  page,
+}) => {
   await page.goto("/?debug");
   await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:peel");
   // straight to the step of making one (the debug flow view puts a tutorial at a state)
@@ -117,8 +125,8 @@ test("making may be declined: the friend's sticker comes all the same", async ({
     .click();
   await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:making");
   await page.keyboard.press("Escape");
-  await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:pocket");
-  await expect(pocketButton(page)).toHaveAccessibleName("ポケット(1枚)");
+  await expect(caption(page)).toHaveAttribute("data-tutorial", "tutorial.start:outro");
+  await expect(pocketButton(page)).toHaveAccessibleName("ポケット(0枚)");
 });
 
 test("brought by a shared sticker: stick it from the pocket, then make one to give back", async ({

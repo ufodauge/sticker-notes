@@ -19,26 +19,27 @@ export type FlowDef = {
 };
 
 // The first visit, opened as it is: the album starts with sample stickers to learn on. No words:
-// each step shows itself (a corner lifting, a page's corner folding, a button beating), and a
-// finger shows how only when nothing is done for a while.
+// each step shows itself (an edge lifting, a page's edge pulled by a finger, a button beating),
+// and a finger shows how when nothing is done for a while. It ends where an exchange begins: one's
+// own sticker, and its QR to show a friend (nothing is made up to arrive from anyone).
 const tutorialStart: FlowDef = {
   id: "tutorial.start",
   note: "はじめて開いた人(見本のシールで覚える)",
   states: [
-    { id: "peel", note: "見本の一枚の角がめくれかけている: 剥がす", on: "sticker.peeled" },
+    { id: "peel", note: "見本の一枚の上の端がめくれかけている: 剥がす", on: "sticker.peeled" },
     { id: "place", note: "好きな所に貼る", on: "sticker.placed" },
     {
       id: "turn",
-      note: "ページの角が折れかけている: めくる(次のページに見本がもう一枚)",
+      note: "指がページの端を引いてみせる: めくる(次のページに見本がもう一枚)",
       on: "page.turned",
     },
     { id: "create", note: "作るボタンが脈打つ: 自分のを作る", on: "create.opened" },
     {
       id: "making",
-      note: "作っている(最初の一枚は写真を選ぶだけ。作らずに閉じたら見本で続ける)",
+      note: "作っている(最初の一枚は写真を選ぶだけ。作らずに閉じたら最後のカードへ)",
       on: "sticker.created",
     },
-    { id: "pocket", note: "友だちのシールがポケットに届く: 引き出して貼る", on: "sticker.placed" },
+    { id: "give", note: "自分のシールが脈打つ: 押して交換用のQRを見せる", on: "qr.closed" },
     { id: "outro", note: "交換のしかた", on: "tutorial.finish" },
     { id: "done", note: "おわり" },
   ],
