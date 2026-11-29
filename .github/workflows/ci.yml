@@ -16,7 +16,8 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          # the version package.json's devEngines asks for (keep the two in step)
+          node-version: 26.13.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vp check
@@ -36,7 +37,8 @@ jobs:
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          # the version package.json's devEngines asks for (keep the two in step)
+          node-version: 26.13.1
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec vp build
