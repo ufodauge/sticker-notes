@@ -3,43 +3,40 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as v from "valibot";
 
 // The 3D desk's things, each one either a file a designer made (under `public/room/`, listed in
-// `public/room/manifest.json`) or, without one, the shape drawn from code in `room-scene.ts`.
-// A thing with a file listed in the manifest is not shown drawn while its file loads (its slot
-// stays empty): no drawn shape first and the file's after. The drawn shape is shown at once when
-// the manifest lists no file, when the file fails (a quiet warning, nothing breaks), or when
+// `public/room/manifest.json`) or, without one, a plain box standing in for it (`stand-ins.ts`).
+// A thing with a file listed in the manifest is not shown while its file loads (its slot stays
+// empty): no stand-in first and the file's after. The stand-in ("drawn" below) is shown at once
+// when the manifest lists no file, when the file fails (a quiet warning, nothing breaks), or when
 // `ready` gives up waiting (the file then takes its place if it still comes). The scene shows the
 // room only once `ready` has settled (room-scene.ts).
 // The conventions for the files (units, axes, sizes, node names) are in `docs/room-assets.md`.
 
 type ModelSpec = {
   readonly kind: "model";
-  // where room-scene.ts draws it without a file
-  readonly drawn: string;
-  // nodes the scene moves, by name: true when the file must have it (else it is kept drawn)
+  // nodes the scene moves, by name: true when the file must have it (else its stand-in is shown)
   readonly nodes: Readonly<Record<string, boolean>>;
 };
 type TextureSpec = {
   readonly kind: "texture";
-  readonly drawn: string;
-  // times the picture repeats across a face (else as the drawn texture repeats)
-  readonly repeat?: readonly [number, number];
+  // times the picture repeats across a face
+  readonly repeat: readonly [number, number];
 };
 
 export const ROOM_ASSETS = {
-  desk: { kind: "model", drawn: "deskParts", nodes: {} },
-  laptop: { kind: "model", drawn: "makeLaptop", nodes: { lid: true, screen: false } },
-  plant: { kind: "model", drawn: "makePlant", nodes: {} },
-  lamp: { kind: "model", drawn: "lampGroup", nodes: { light: false } },
-  "book-stand": { kind: "model", drawn: "standParts", nodes: {} },
-  "window-frame": { kind: "model", drawn: "frameParts", nodes: {} },
-  "desk-wood": { kind: "texture", drawn: "deskTex" },
-  "floor-wood": { kind: "texture", drawn: "floorMat", repeat: [6, 3] },
-  wall: { kind: "texture", drawn: "wallMat", repeat: [3, 3] },
+  desk: { kind: "model", nodes: {} },
+  laptop: { kind: "model", nodes: { lid: true, screen: false } },
+  plant: { kind: "model", nodes: {} },
+  lamp: { kind: "model", nodes: { light: false } },
+  "book-stand": { kind: "model", nodes: {} },
+  "window-frame": { kind: "model", nodes: {} },
+  "desk-wood": { kind: "texture", repeat: [2, 1] },
+  "floor-wood": { kind: "texture", repeat: [6, 3] },
+  wall: { kind: "texture", repeat: [3, 3] },
 } as const satisfies Readonly<Record<string, ModelSpec | TextureSpec>>;
 
 type AssetName = keyof typeof ROOM_ASSETS;
 type Assets = typeof ROOM_ASSETS;
-type ModelName = { [K in AssetName]: Assets[K] extends ModelSpec ? K : never }[AssetName];
+export type ModelName = { [K in AssetName]: Assets[K] extends ModelSpec ? K : never }[AssetName];
 type TextureName = Exclude<AssetName, ModelName>;
 type NodeOf<N extends ModelName> = keyof Assets[N]["nodes"] & string;
 
@@ -93,7 +90,7 @@ export type RoomAssets = {
     drawn: THREE.Object3D,
     carry?: { readonly node: NodeOf<N>; readonly object: THREE.Object3D },
   ) => ModelSlot<N>;
-  // the material keeps its drawn texture (or plain colour) until the file has loaded
+  // the material keeps its plain colour until the file has loaded
   readonly texture: (name: TextureName, material: THREE.MeshStandardMaterial) => void;
   // settles once every file asked for so far has loaded or failed, or after `ms`; the things
   // still waiting are then shown drawn
@@ -101,8 +98,9 @@ export type RoomAssets = {
   readonly dispose: () => void;
 };
 
-// `mark`: the names of the files in use are written to its `data-room-assets` (for tests)
-export function roomAssets(mark: HTMLElement): RoomAssets {
+// `mark`: the names of the files in use are written to its `data-room-assets` (for tests).
+// `changed`: a thing was shown (its file, or its stand-in), or a texture laid on (to draw again)
+export function roomAssets(mark: HTMLElement, changed: () => void): RoomAssets {
   const stop = new AbortController();
   const base = `${import.meta.env.BASE_URL}room/`;
   // no manifest (or a broken one) is no files: everything stays drawn
@@ -137,6 +135,7 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
         if (shown.content) object.remove(shown.content);
         object.add(o);
         shown.content = o;
+        changed();
       };
       const drawnInstead = () => {
         if (!shown.content) show(drawn);
@@ -190,13 +189,13 @@ export function roomAssets(mark: HTMLElement): RoomAssets {
             t.colorSpace = THREE.SRGBColorSpace;
             t.wrapS = THREE.RepeatWrapping;
             t.wrapT = THREE.RepeatWrapping;
-            if (spec.repeat) t.repeat.set(...spec.repeat);
-            else if (material.map) t.repeat.copy(material.map.repeat);
+            t.repeat.set(...spec.repeat);
             material.map = t;
-            // the picture is the colour: no tint from the drawn material
+            // the picture is the colour: no tint from the plain material
             material.color.set("#ffffff");
             material.needsUpdate = true;
             used(name);
+            changed();
           })
           .catch(failed(name, file));
       });

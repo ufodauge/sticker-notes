@@ -1,10 +1,19 @@
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import * as THREE from "three";
 import { expect, test } from "vite-plus/test";
-import { ROOM_ASSETS, parseManifest } from "./room-assets.ts";
+import { DESK, WINDOW } from "./layout.ts";
+import { ROOM_ASSETS, parseManifest, type ModelName } from "./room-assets.ts";
+import { STAND_INS } from "./stand-ins.ts";
 
 const NAMES = Object.keys(ROOM_ASSETS);
-const SCENE = readFileSync("src/ui/room/room-scene.ts", "utf8");
+const MODELS = Object.keys(STAND_INS) as ModelName[];
+
+test("every model in the table has a stand-in, and only models do", () => {
+  expect(MODELS.toSorted()).toEqual(
+    NAMES.filter((n) => ROOM_ASSETS[n as keyof typeof ROOM_ASSETS].kind === "model").toSorted(),
+  );
+});
 
 test("a manifest names files for known assets", () => {
   expect(parseManifest({ files: { plant: "plant.glb", "desk-wood": "wood/desk.webp" } })).toEqual({
@@ -35,21 +44,51 @@ test.each([null, [], "plant.glb", { files: ["plant.glb"] }, { files: { plant: 1 
   },
 );
 
-// every asset has its drawn stand-in, and the scene asks for it by name
-test.each(NAMES)("%s is drawn in room-scene.ts and wired through the asset layer", (name) => {
-  const spec = ROOM_ASSETS[name as keyof typeof ROOM_ASSETS];
-  expect(SCENE).toMatch(new RegExp(`\\b${spec.drawn}\\b`));
-  expect(SCENE).toContain(`assets.${spec.kind}("${name}"`);
+// every model has a stand-in for when its file is missing: a few plain boxes, with the nodes the
+// scene needs of the file (the laptop's lid), its origin where the file's is (on what it stands)
+test.each(MODELS)("%s has a plain stand-in with the nodes the scene moves", (name) => {
+  const drawn = STAND_INS[name]();
+  Object.entries<boolean>(ROOM_ASSETS[name].nodes)
+    .filter(([, needed]) => needed)
+    .forEach(([node]) => expect(drawn.getObjectByName(node)).toBeDefined());
+  const meshes: THREE.Mesh[] = [];
+  drawn.traverse((o) => {
+    if (o instanceof THREE.Mesh) meshes.push(o);
+  });
+  expect(meshes.length).toBeGreaterThan(0);
+  expect(meshes.length).toBeLessThanOrEqual(2);
+  meshes.forEach((m) => expect(m.geometry).toBeInstanceOf(THREE.BoxGeometry));
+});
+
+test("the stand-ins stand where the files do: on the desk's top, over the floor, under the window", () => {
+  const box = (name: (typeof MODELS)[number]) => new THREE.Box3().setFromObject(STAND_INS[name]());
+  // things on the desk stand on their origin
+  (["laptop", "lamp", "book-stand", "plant"] as const).forEach((name) =>
+    expect(box(name).min.y).toBeCloseTo(0, 6),
+  );
+  // the desk's top is its origin, its legs reach the floor
+  expect(box("desk").max.y).toBeCloseTo(0, 6);
+  expect(box("desk").min.y).toBeCloseTo(-DESK.top, 6);
+  expect(box("desk").max.x - box("desk").min.x).toBeGreaterThanOrEqual(DESK.w);
+  // the window's frame leaves the window open (the sun comes through)
+  expect(box("window-frame").max.y).toBeLessThan(-WINDOW.h / 2 + 0.01);
+});
+
+test("the lid opens round its hinge at the laptop's back edge", () => {
+  const lid = STAND_INS.laptop().getObjectByName("lid");
+  expect(lid?.position.z).toBeCloseTo(-0.21, 9);
+  expect(lid?.rotation.x).toBe(0);
 });
 
 test.each(NAMES)("docs/room-assets.md describes %s", (name) => {
   expect(readFileSync("docs/room-assets.md", "utf8")).toContain(`\`${name}\``);
 });
 
-test("the shipped manifest is valid, and lists exactly the files in public/room", () => {
+test("the shipped manifest is valid, names a file for every asset, and lists exactly the files in public/room", () => {
   const dir = "public/room";
   const m = parseManifest(JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")));
   expect(m.problems).toEqual([]);
+  expect(Object.keys(m.files).toSorted()).toEqual(NAMES.toSorted());
   const listed = Object.values(m.files).toSorted();
   const walk = (d: string): string[] =>
     readdirSync(d).flatMap((f) =>

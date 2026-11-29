@@ -203,6 +203,7 @@ export function Room3D({ steady, onTooSlow }: Props) {
           drawerOpen: r.drawerOpen,
           camera: r.camera,
           bench: r.bench,
+          frames: r.frames,
           deskStickers: r.deskStickers,
           flights: r.flights,
         },
