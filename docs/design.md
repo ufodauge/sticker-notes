@@ -24,7 +24,8 @@
 - `src/ui/App.tsx`: 2D の机。ツールバー、場面、上に重なるものを並べるだけ
 - 2D の机と 3D の机で同じ部品: `src/ui/Toolbar.tsx`(ツールバー)、`Overlays.tsx`(机の上に重なるもの: 選んだシールの帯、持ち運び中のシール、チュートリアル、スタンプ、トースト、ダイアログ類、印刷用の写し)、`desk-actions.ts`(作るを開く、捨てたシールを引き出しへ、画像のドロップ、ポケットの中身)、`app-state.ts`(どのダイアログが開いているか、選んだシール)
 - 場面: `src/ui/scene/DeskView.tsx`(画面より広い机、木目、机に貼ったシール、真ん中のシール帳)、`DeskTop.tsx`(机に貼ったシールの扱い)、`clock.ts`(端末の時計。シールの光沢の変数を書く)
-- シール帳: `src/ui/album/`(ページめくり、剥がす・貼る、ポケット、机の引き出し(捨てたシールが入り、取り出せる。`Drawer.tsx`))
+- シール帳: `src/ui/album/`(ページめくり、剥がす・貼る)
+- 机の上の物: `src/ui/things/`(ポケット `Pocket.tsx`・`PocketDialog.tsx`、机の引き出し(捨てたシールが入り、取り出せる。`Drawer.tsx`・`DrawerDialog.tsx`・`drawer.ts`)、中のシールの散らばり `jumble.ts`)
 - どちらの机か: `src/ui/Desk.tsx`(3D の机か 2D の机を出す)、`desk-choice.ts`(WebGL がない・遅すぎる端末は 2D の机。`?room`、`?flat` で選べる)
 - 3D の机(`/`。`docs/room-3d.md`): `src/ui/room/Room3D.tsx`(ページ。寄ったときに 2D の帳面とポケットを重ねる。ツールバーと上に重なるものは 2D の机と同じ部品)、`room-scene.ts`(three.js の場面、カメラ、押したときの扱い)、`room-albums.ts`(スタンドの背表紙と机に開いた帳面、帳面の入れ替わりの動き)、`room-things.ts`(本物の帳面のページの絵、引き出しの箱、透明なポケット)、`room-content.ts`(ストアから、机に見せるもの: 開いた見開き、引き出し、ポケット、机に貼ったシール)、`room-stickers.ts`(机の面に貼ったシールの絵と、届く・捨てる・押さえるの短い動き。2D の机の座標との対応もここ)
 - ツールバーのアイコン: `src/ui/PixelIcon.tsx`(16×16 のドット絵をそのまま書く)

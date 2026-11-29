@@ -1,5 +1,5 @@
-import { Drawer } from "./album/Drawer.tsx";
-import { Pocket } from "./album/Pocket.tsx";
+import { Drawer } from "./things/Drawer.tsx";
+import { Pocket } from "./things/Pocket.tsx";
 import styles from "./App.module.css";
 import { finishLeaving, pocketOf } from "./desk-actions.ts";
 import { DeskShell } from "./DeskShell.tsx";

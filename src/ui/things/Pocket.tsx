@@ -4,9 +4,9 @@ import type { Highlight } from "../feedback.ts";
 import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { StickerView } from "../StickerView.tsx";
-import { carry, dropTarget, pageStickerSize } from "./carry.ts";
+import { carry, dropTarget, pageStickerSize } from "../album/carry.ts";
 import { jumble } from "./jumble.ts";
-import { paperSound } from "./paper-sound.ts";
+import { paperSound } from "../album/paper-sound.ts";
 import styles from "./Pocket.module.css";
 
 type Props = {

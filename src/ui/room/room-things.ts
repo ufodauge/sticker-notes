@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Sticker } from "../../core/payload.ts";
-import { jumble } from "../album/jumble.ts";
+import { jumble } from "../things/jumble.ts";
 import { paintFace, stickerCanvas, type FaceArt } from "../album/page-paint.ts";
 import type { ShelfAlbum } from "./room-albums.ts";
 import type { DeskSticker } from "./room-stickers.ts";

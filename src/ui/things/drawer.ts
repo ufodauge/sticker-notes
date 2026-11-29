@@ -1,9 +1,9 @@
-import { events } from "../data/events.ts";
-import { stickerStore } from "../data/sticker-store.ts";
-import { feedback } from "./feedback.ts";
-import { t } from "./messages.ts";
+import { events } from "../../data/events.ts";
+import { stickerStore } from "../../data/sticker-store.ts";
+import { feedback } from "../feedback.ts";
+import { t } from "../messages.ts";
 
-// Thrown off the album, a sticker goes into the desk's drawer (album/Drawer.tsx): kept, to be
+// Thrown off the album, a sticker goes into the desk's drawer (Drawer.tsx): kept, to be
 // taken out again. Nothing to undo, then: what is thrown away is not gone.
 export async function putInDrawer(stickerId: string): Promise<void> {
   if (await stickerStore.toDrawer(stickerId)) {

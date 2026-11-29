@@ -3,7 +3,7 @@ import type { StoredSticker } from "../../data/sticker-store.ts";
 import { Backing } from "../Backing.tsx";
 import { Dialog } from "../Dialog.tsx";
 import { useCloseDialog } from "../dialog-context.ts";
-import { takeOut } from "../drawer.ts";
+import { takeOut } from "./drawer.ts";
 import { t } from "../messages.ts";
 import { nameOf } from "../sticker-name.ts";
 import { jumble } from "./jumble.ts";

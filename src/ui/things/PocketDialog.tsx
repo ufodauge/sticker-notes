@@ -10,10 +10,10 @@ import { events } from "../../data/events.ts";
 import { t } from "../messages.ts";
 import { Backing } from "../Backing.tsx";
 import { StickerView } from "../StickerView.tsx";
-import { dropTarget, pageStickerSize } from "./carry.ts";
+import { dropTarget, pageStickerSize } from "../album/carry.ts";
 import { jumble } from "./jumble.ts";
-import { pagePosition } from "./page-position.ts";
-import { paperSound } from "./paper-sound.ts";
+import { pagePosition } from "../album/page-position.ts";
+import { paperSound } from "../album/paper-sound.ts";
 import styles from "./PocketDialog.module.css";
 
 type Props = {

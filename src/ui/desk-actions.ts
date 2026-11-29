@@ -2,7 +2,7 @@ import type { Dispatch, DragEvent } from "react";
 import type { Ready, StoredSticker } from "../data/sticker-store.ts";
 import { events } from "../data/events.ts";
 import type { AppAction, AppState } from "./app-state.ts";
-import { putInDrawer } from "./drawer.ts";
+import { putInDrawer } from "./things/drawer.ts";
 import { giveBack } from "./give-back.ts";
 import { givesBack } from "./tutorial/tutorial-store.ts";
 
