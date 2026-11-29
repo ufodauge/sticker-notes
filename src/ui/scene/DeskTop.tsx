@@ -10,7 +10,7 @@ import { events } from "../../data/events.ts";
 import { t } from "../shared/messages.ts";
 import { StickerView } from "../shared/StickerView.tsx";
 import styles from "./DeskTop.module.css";
-import { frameOf } from "./frame.ts";
+import { frameOf } from "../album/frame.ts";
 
 // The top of the desk the album lies on: stickers can be stuck anywhere on the bare wood. They are
 // taken off by an edge, as on a page, and carried anywhere; a tap selects one.

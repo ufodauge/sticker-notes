@@ -2,7 +2,7 @@ import type { Sticker } from "../../core/payload.ts";
 import { hasRoom, localOf, SURFACES, surfaceOf } from "../../core/surface.ts";
 import { events } from "../../data/events.ts";
 import { stickerStore } from "../../data/sticker-store.ts";
-import { frameOf } from "../scene/frame.ts";
+import { frameOf } from "./frame.ts";
 import { createStore } from "../shared/store.ts";
 
 // A sticker held in the hand: peeled off a page or pulled out of the pocket, it leaves its place
